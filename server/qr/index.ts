@@ -7,3 +7,5 @@ export {
   type QrType,
   type ResolveResult,
 } from './resolve';
+export { createSupabaseQrStore } from './supabaseStore';
+export { createQrHandler, registerQrRoutes } from './route';
