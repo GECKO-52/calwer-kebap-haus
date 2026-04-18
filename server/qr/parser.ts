@@ -24,11 +24,11 @@ export function parseQrParams(input: string): QrContext {
   const params = new URLSearchParams(query);
 
   const utm: Record<string, string> = {};
-  for (const [key, value] of params.entries()) {
+  params.forEach((value, key) => {
     if (key.startsWith('utm_')) {
       utm[key.slice(4)] = value;
     }
-  }
+  });
 
   return {
     src: clamp(params.get('src')),
