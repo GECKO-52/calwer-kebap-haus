@@ -2,7 +2,7 @@ export type QrType = 'table' | 'flyer' | 'poster' | 'karton' | 'social' | 'custo
 
 export interface QrRecord {
   slug: string;
-  tenantId: string;
+  tenantId: number | null;
   type: QrType;
   targetPath: string;
   scansTotal: number;
@@ -19,7 +19,7 @@ export interface QrStore {
 export type ResolveResult =
   | {
       found: true;
-      tenantId: string;
+      tenantId: number | null;
       type: QrType;
       targetPath: string;
       tableId?: number;
