@@ -9,3 +9,4 @@ export {
 } from './resolve';
 export { createSupabaseQrStore } from './supabaseStore';
 export { createQrHandler, registerQrRoutes } from './route';
+export { createQrStoreFromEnv } from './factory';
