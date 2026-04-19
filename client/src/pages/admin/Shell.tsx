@@ -11,6 +11,7 @@ import {
   LogOut,
   Lock,
   Store,
+  UtensilsCrossed,
 } from 'lucide-react';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -18,6 +19,7 @@ import { useAdminToken } from '@/hooks/admin/useAdminToken';
 import { Overview } from './Overview';
 import { Orders } from './Orders';
 import { Qr } from './Qr';
+import { MenuImport } from './MenuImport';
 import { Fahrer } from './Fahrer';
 import { WalletAdmin } from './WalletAdmin';
 import { Analytics } from './Analytics';
@@ -33,6 +35,7 @@ type NavItem = {
 const NAV: NavItem[] = [
   { path: '/admin', label: 'Übersicht', icon: LayoutDashboard, component: Overview },
   { path: '/admin/orders', label: 'Bestellungen', icon: ShoppingBag, component: Orders, accent: 'text-orange-400' },
+  { path: '/admin/menu', label: 'Menü-Import', icon: UtensilsCrossed, component: MenuImport, accent: 'text-yellow-400' },
   { path: '/admin/qr', label: 'QR-Codes', icon: QrCode, component: Qr, accent: 'text-emerald-400' },
   { path: '/admin/fahrer', label: 'Fahrer', icon: Bike, component: Fahrer, accent: 'text-blue-400' },
   { path: '/admin/wallet', label: 'Wallet', icon: Wallet, component: WalletAdmin, accent: 'text-purple-400' },
