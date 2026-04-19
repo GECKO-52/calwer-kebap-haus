@@ -20,7 +20,7 @@ import { useAdminToken } from '@/hooks/admin/useAdminToken';
 import { Overview } from './Overview';
 import { Orders } from './Orders';
 import { Qr } from './Qr';
-import { MenuImport } from './MenuImport';
+import { MenuEditor } from './MenuEditor';
 import { Voice } from './Voice';
 import { Fahrer } from './Fahrer';
 import { WalletAdmin } from './WalletAdmin';
@@ -37,7 +37,7 @@ type NavItem = {
 const NAV: NavItem[] = [
   { path: '/admin', label: 'Übersicht', icon: LayoutDashboard, component: Overview },
   { path: '/admin/orders', label: 'Bestellungen', icon: ShoppingBag, component: Orders, accent: 'text-orange-400' },
-  { path: '/admin/menu', label: 'Menü-Import', icon: UtensilsCrossed, component: MenuImport, accent: 'text-yellow-400' },
+  { path: '/admin/menu', label: 'Menü-Editor', icon: UtensilsCrossed, component: MenuEditor, accent: 'text-yellow-400' },
   { path: '/admin/qr', label: 'QR-Codes', icon: QrCode, component: Qr, accent: 'text-emerald-400' },
   { path: '/admin/voice', label: 'Voice-Agents', icon: Mic, component: Voice, accent: 'text-purple-400' },
   { path: '/admin/fahrer', label: 'Fahrer', icon: Bike, component: Fahrer, accent: 'text-blue-400' },
