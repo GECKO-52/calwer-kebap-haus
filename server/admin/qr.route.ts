@@ -1,5 +1,6 @@
 import type { Express } from 'express';
 import type { SupabaseClient } from '@supabase/supabase-js';
+import QRCode from 'qrcode';
 import { generateQrToken } from '../qr/token';
 import { requireAdmin } from './auth';
 import type { QrType } from '../qr/resolve';
@@ -29,8 +30,60 @@ interface CreateBody {
   tenantId?: number;
 }
 
+function scanUrl(req: { protocol: string; get(name: string): string | undefined }, slug: string): string {
+  const envBase = process.env.PUBLIC_BASE_URL?.replace(/\/$/, '');
+  if (envBase) return `${envBase}/q/${slug}`;
+  const host = req.get('host') ?? 'localhost';
+  return `${req.protocol}://${host}/q/${slug}`;
+}
+
 export function registerAdminQrRoutes(app: Express, deps: AdminQrDeps): void {
   const gate = requireAdmin({ token: deps.adminToken });
+
+  app.get('/api/admin/qr/:slug/image.:ext', gate, async (req, res) => {
+    const { slug, ext } = req.params as { slug: string; ext: string };
+    if (ext !== 'svg' && ext !== 'png') {
+      res.status(400).json({ error: 'unsupported format — use svg or png' });
+      return;
+    }
+
+    const { data: row, error } = await deps.client
+      .from('qr_codes')
+      .select('slug')
+      .eq('slug', slug)
+      .maybeSingle();
+    if (error) {
+      res.status(500).json({ error: error.message });
+      return;
+    }
+    if (!row) {
+      res.status(404).json({ error: 'not found' });
+      return;
+    }
+
+    const url = scanUrl(req, slug);
+    const size = Math.min(2048, Math.max(128, Number(req.query.size ?? 512) || 512));
+    const margin = Math.max(0, Math.min(8, Number(req.query.margin ?? 2) || 2));
+    // ECC level M is the sweet spot for print: ~15% damage tolerance without
+    // blowing up the module count. Scans through smudges + pizza grease still work.
+    const opts = { errorCorrectionLevel: 'M' as const, margin, width: size };
+
+    try {
+      if (ext === 'svg') {
+        const svg = await QRCode.toString(url, { ...opts, type: 'svg' });
+        res.type('image/svg+xml');
+        res.setHeader('Cache-Control', 'private, max-age=300');
+        res.send(svg);
+      } else {
+        const png = await QRCode.toBuffer(url, { ...opts, type: 'png' });
+        res.type('image/png');
+        res.setHeader('Cache-Control', 'private, max-age=300');
+        res.send(png);
+      }
+    } catch (e) {
+      res.status(500).json({ error: (e as Error).message });
+    }
+  });
 
   app.get('/api/admin/qr', gate, async (req, res) => {
     const typeParam = typeof req.query.type === 'string' ? req.query.type : null;

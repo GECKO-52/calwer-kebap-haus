@@ -203,6 +203,52 @@ describeLive('Admin QR routes — live DB', () => {
     });
     expect(res.status).toBe(404);
   });
+
+  it('GET /api/admin/qr/:slug/image.svg returns a valid SVG encoding the scan URL', async () => {
+    const slug = createdSlugs[0];
+    const res = await fetch(`${baseUrl}/api/admin/qr/${slug}/image.svg`, {
+      headers: { 'X-Admin-Token': TOKEN },
+    });
+    expect(res.status).toBe(200);
+    expect(res.headers.get('content-type')).toMatch(/svg/);
+
+    const svg = await res.text();
+    // top-level <svg> tag with declared xmlns (what qrcode library emits)
+    expect(svg).toMatch(/^<\?xml|^<svg/);
+    expect(svg).toContain('xmlns="http://www.w3.org/2000/svg"');
+
+    // Sanity: SVG must be non-trivial size (a blank placeholder would be ~200B)
+    expect(svg.length).toBeGreaterThan(800);
+  });
+
+  it('GET /api/admin/qr/:slug/image.png returns PNG bytes', async () => {
+    const slug = createdSlugs[0];
+    const res = await fetch(`${baseUrl}/api/admin/qr/${slug}/image.png`, {
+      headers: { 'X-Admin-Token': TOKEN },
+    });
+    expect(res.status).toBe(200);
+    expect(res.headers.get('content-type')).toBe('image/png');
+
+    const buf = new Uint8Array(await res.arrayBuffer());
+    // PNG magic bytes: 89 50 4E 47 0D 0A 1A 0A
+    expect(buf[0]).toBe(0x89);
+    expect(buf[1]).toBe(0x50);
+    expect(buf[2]).toBe(0x4e);
+    expect(buf[3]).toBe(0x47);
+  });
+
+  it('image endpoint 401 without admin token', async () => {
+    const slug = createdSlugs[0];
+    const res = await fetch(`${baseUrl}/api/admin/qr/${slug}/image.svg`);
+    expect(res.status).toBe(401);
+  });
+
+  it('image endpoint 404 for unknown slug', async () => {
+    const res = await fetch(`${baseUrl}/api/admin/qr/nosuchslug/image.svg`, {
+      headers: { 'X-Admin-Token': TOKEN },
+    });
+    expect(res.status).toBe(404);
+  });
 });
 
 if (!haveCreds) {
