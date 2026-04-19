@@ -4,7 +4,7 @@ import express from 'express';
 import type { AddressInfo } from 'net';
 import type { Server } from 'http';
 import { registerMenuImportRoutes } from './import.route';
-import type { MenuDraft } from './extractor';
+import type { ExtractMenuResult } from './extractor';
 
 describe('POST /api/admin/menu/import — gate + validation', () => {
   let server: Server;
@@ -15,12 +15,14 @@ describe('POST /api/admin/menu/import — gate + validation', () => {
   // but a real TypeScript function that returns a deterministic, schema-valid
   // result. Production wiring injects the real Anthropic-backed extractor.
   let calls = 0;
-  const testExtractor = async (): Promise<MenuDraft> => {
+  const testExtractor = async (): Promise<ExtractMenuResult> => {
     calls++;
     return {
-      categories: [
-        { name: 'Döner', items: [{ name: 'Döner Klassisch', priceCents: 800 }] },
-      ],
+      draft: {
+        categories: [
+          { name: 'Döner', items: [{ name: 'Döner Klassisch', priceCents: 800 }] },
+        ],
+      },
     };
   };
 
@@ -109,7 +111,7 @@ describe('POST /api/admin/menu/import — gate + validation', () => {
     app2.use(express.json());
     registerMenuImportRoutes(app2, {
       adminToken: TOKEN,
-      extractor: async () => {
+      extractor: async (): Promise<ExtractMenuResult> => {
         throw new Error('upstream error');
       },
     });

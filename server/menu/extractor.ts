@@ -98,51 +98,73 @@ Schema:
   ]
 }`;
 
-export interface ExtractOptions {
-  apiKey?: string;
+export interface ExtractMenuOptions {
+  base64: string;
+  mediaType: SupportedMime;
   model?: string;
+  maxTokens?: number;
+  signal?: AbortSignal;
+}
+
+export interface ExtractMenuUsage {
+  inputTokens: number;
+  outputTokens: number;
+}
+
+export interface ExtractMenuResult {
+  draft: MenuDraft;
+  usage?: ExtractMenuUsage;
 }
 
 export async function extractMenuFromImage(
-  imageBase64: string,
-  mimeType: SupportedMime,
-  opts: ExtractOptions = {}
-): Promise<MenuDraft> {
-  const apiKey = opts.apiKey ?? process.env.ANTHROPIC_API_KEY;
+  opts: ExtractMenuOptions
+): Promise<ExtractMenuResult> {
+  const apiKey = process.env.ANTHROPIC_API_KEY;
   if (!apiKey) {
     throw new Error('ANTHROPIC_API_KEY is required for menu extraction');
   }
-  if (!SUPPORTED_MIME.includes(mimeType)) {
-    throw new Error(`unsupported mime type: ${mimeType}`);
+  if (!SUPPORTED_MIME.includes(opts.mediaType)) {
+    throw new Error(`unsupported mime type: ${opts.mediaType}`);
   }
   const client = new Anthropic({ apiKey });
 
   const model = opts.model ?? 'claude-sonnet-4-5';
+  const maxTokens = opts.maxTokens ?? 8192;
 
-  const response = await client.messages.create({
-    model,
-    max_tokens: 8192,
-    system: SYSTEM_PROMPT,
-    messages: [
-      {
-        role: 'user',
-        content: [
-          {
-            type: 'image',
-            source: { type: 'base64', media_type: mimeType, data: imageBase64 },
-          },
-          {
-            type: 'text',
-            text: 'Extrahiere die Speisekarte als JSON wie spezifiziert.',
-          },
-        ],
-      },
-    ],
-  });
+  const response = await client.messages.create(
+    {
+      model,
+      max_tokens: maxTokens,
+      system: SYSTEM_PROMPT,
+      messages: [
+        {
+          role: 'user',
+          content: [
+            {
+              type: 'image',
+              source: { type: 'base64', media_type: opts.mediaType, data: opts.base64 },
+            },
+            {
+              type: 'text',
+              text: 'Extrahiere die Speisekarte als JSON wie spezifiziert.',
+            },
+          ],
+        },
+      ],
+    },
+    opts.signal ? { signal: opts.signal } : undefined
+  );
 
   const textBlock = response.content.find(b => b.type === 'text');
   if (!textBlock || textBlock.type !== 'text') {
     throw new Error('no text content in Claude response');
   }
-  return parseMenuResponse(textBlock.text);
+  const draft = parseMenuResponse(textBlock.text);
+  const usage: ExtractMenuUsage | undefined = response.usage
+    ? {
+        inputTokens: response.usage.input_tokens,
+        outputTokens: response.usage.output_tokens,
+      }
+    : undefined;
+  return usage ? { draft, usage } : { draft };
 }

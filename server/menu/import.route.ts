@@ -3,16 +3,14 @@ import { requireAdmin } from '../admin/auth';
 import {
   extractMenuFromImage,
   SUPPORTED_MIME,
-  type MenuDraft,
+  type ExtractMenuOptions,
+  type ExtractMenuResult,
   type SupportedMime,
 } from './extractor';
 
 const MAX_RAW_BYTES = 10 * 1024 * 1024; // 10 MB
 
-export type MenuExtractor = (
-  imageBase64: string,
-  mimeType: SupportedMime
-) => Promise<MenuDraft>;
+export type MenuExtractor = (opts: ExtractMenuOptions) => Promise<ExtractMenuResult>;
 
 export interface MenuImportDeps {
   adminToken: string;
@@ -59,8 +57,11 @@ export function registerMenuImportRoutes(app: Express, deps: MenuImportDeps): vo
     }
 
     try {
-      const draft = await extractor(body.image, body.mimeType as SupportedMime);
-      res.json(draft);
+      const { draft, usage } = await extractor({
+        base64: body.image,
+        mediaType: body.mimeType as SupportedMime,
+      });
+      res.json(usage ? { ...draft, _usage: usage } : draft);
     } catch (e) {
       req.log?.error?.({ err: e }, 'menu extraction failed');
       res.status(502).json({ error: (e as Error).message });
