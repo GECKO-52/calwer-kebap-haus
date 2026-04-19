@@ -4,9 +4,15 @@ import NotFound from "@/pages/NotFound";
 import { Route, Switch } from "wouter";
 import ErrorBoundary from "./components/ErrorBoundary";
 import { ThemeProvider } from "./contexts/ThemeContext";
+import { ConsentProvider } from "./contexts/ConsentContext";
+import CookieBanner from "./components/CookieBanner";
 import Menu from "./pages/Menu";
 import Checkout from "./pages/Checkout";
-import AdminDashboard from "./pages/AdminDashboard";
+import AdminShell from "./pages/admin/Shell";
+import Impressum from "./pages/Impressum";
+import Datenschutz from "./pages/Datenschutz";
+import AGB from "./pages/AGB";
+import KiTransparenz from "./pages/KiTransparenz";
 
 function Router() {
   return (
@@ -14,7 +20,12 @@ function Router() {
       <Route path={"/"} component={Menu} />
       <Route path={"/menu"} component={Menu} />
       <Route path={"/checkout"} component={Checkout} />
-      <Route path={"/admin"} component={AdminDashboard} />
+      <Route path={"/admin"} component={AdminShell} />
+      <Route path={"/admin/:rest*"} component={AdminShell} />
+      <Route path={"/impressum"} component={Impressum} />
+      <Route path={"/datenschutz"} component={Datenschutz} />
+      <Route path={"/agb"} component={AGB} />
+      <Route path={"/ki-transparenz"} component={KiTransparenz} />
       <Route path={"/404"} component={NotFound} />
       <Route component={NotFound} />
     </Switch>
@@ -25,10 +36,13 @@ function App() {
   return (
     <ErrorBoundary>
       <ThemeProvider defaultTheme="dark">
-        <TooltipProvider>
-          <Toaster />
-          <Router />
-        </TooltipProvider>
+        <ConsentProvider>
+          <TooltipProvider>
+            <Toaster />
+            <Router />
+            <CookieBanner />
+          </TooltipProvider>
+        </ConsentProvider>
       </ThemeProvider>
     </ErrorBoundary>
   );
