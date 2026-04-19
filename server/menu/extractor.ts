@@ -1,5 +1,5 @@
-import Anthropic from '@anthropic-ai/sdk';
 import { z } from 'zod';
+import { createVisionProviderFromEnv, type VisionProvider } from './providers';
 
 const ItemVariantSchema = z.object({
   label: z.string().trim().min(1).max(80),
@@ -76,10 +76,11 @@ Deine Aufgabe: Extrahiere aus dem Foto einer gedruckten Karte alle Kategorien un
 
 Regeln:
 - Preise IMMER als priceCents (Integer, in Cent). "8,50 €" → 850. "9 €" → 900.
+- Gerichte-Namen VOLLSTÄNDIG übernehmen, nicht abkürzen. "Döner Kebap" bleibt "Döner Kebap", nicht "Döner". "Pizza Margherita" bleibt "Pizza Margherita".
 - Wenn ein Gericht mehrere Größen/Varianten hat (z.B. Pizza 26cm/30cm), nutze das variants-Array mit label + priceCents.
 - description ist optional, nur wenn tatsächlich Beschreibungstext unter dem Namen steht.
 - Kategorie-Namen sauber schreiben: "DÖNER" → "Döner", "Pizzen" → "Pizzen".
-- Antworte AUSSCHLIESSLICH mit dem JSON-Objekt, kein Markdown, kein Prefix.
+- Antworte AUSSCHLIESSLICH mit dem JSON-Objekt, kein Markdown, kein Prefix, kein Kommentar.
 
 Schema:
 {
@@ -98,12 +99,14 @@ Schema:
   ]
 }`;
 
+const USER_PROMPT = 'Extrahiere die komplette Speisekarte als JSON wie spezifiziert. Übernimm Gerichte-Namen vollständig.';
+
 export interface ExtractMenuOptions {
   base64: string;
   mediaType: SupportedMime;
-  model?: string;
-  maxTokens?: number;
   signal?: AbortSignal;
+  /** Override provider for tests / experimentation. Default: from env. */
+  provider?: VisionProvider;
 }
 
 export interface ExtractMenuUsage {
@@ -114,57 +117,25 @@ export interface ExtractMenuUsage {
 export interface ExtractMenuResult {
   draft: MenuDraft;
   usage?: ExtractMenuUsage;
+  model: string;
 }
 
 export async function extractMenuFromImage(
   opts: ExtractMenuOptions
 ): Promise<ExtractMenuResult> {
-  const apiKey = process.env.ANTHROPIC_API_KEY;
-  if (!apiKey) {
-    throw new Error('ANTHROPIC_API_KEY is required for menu extraction');
-  }
   if (!SUPPORTED_MIME.includes(opts.mediaType)) {
     throw new Error(`unsupported mime type: ${opts.mediaType}`);
   }
-  const client = new Anthropic({ apiKey });
-
-  const model = opts.model ?? 'claude-sonnet-4-5';
-  const maxTokens = opts.maxTokens ?? 8192;
-
-  const response = await client.messages.create(
-    {
-      model,
-      max_tokens: maxTokens,
-      system: SYSTEM_PROMPT,
-      messages: [
-        {
-          role: 'user',
-          content: [
-            {
-              type: 'image',
-              source: { type: 'base64', media_type: opts.mediaType, data: opts.base64 },
-            },
-            {
-              type: 'text',
-              text: 'Extrahiere die Speisekarte als JSON wie spezifiziert.',
-            },
-          ],
-        },
-      ],
-    },
-    opts.signal ? { signal: opts.signal } : undefined
-  );
-
-  const textBlock = response.content.find(b => b.type === 'text');
-  if (!textBlock || textBlock.type !== 'text') {
-    throw new Error('no text content in Claude response');
-  }
-  const draft = parseMenuResponse(textBlock.text);
-  const usage: ExtractMenuUsage | undefined = response.usage
-    ? {
-        inputTokens: response.usage.input_tokens,
-        outputTokens: response.usage.output_tokens,
-      }
-    : undefined;
-  return usage ? { draft, usage } : { draft };
+  const provider = opts.provider ?? createVisionProviderFromEnv();
+  const output = await provider({
+    base64: opts.base64,
+    mediaType: opts.mediaType,
+    systemPrompt: SYSTEM_PROMPT,
+    userPrompt: USER_PROMPT,
+    signal: opts.signal,
+  });
+  const draft = parseMenuResponse(output.text);
+  return output.usage
+    ? { draft, usage: output.usage, model: output.model }
+    : { draft, model: output.model };
 }
