@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactElement } from 'react';
 import { Link, Route, Switch, useLocation } from 'wouter';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
@@ -26,7 +26,7 @@ type NavItem = {
   path: string;
   label: string;
   icon: typeof LayoutDashboard;
-  component: () => JSX.Element;
+  component: () => ReactElement;
   accent?: string;
 };
 

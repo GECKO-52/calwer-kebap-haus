@@ -37,6 +37,12 @@ import {
 } from '@/hooks/admin/useAdminQr';
 import { motion } from 'framer-motion';
 import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
+import {
   Plus,
   Copy,
   RotateCw,
@@ -44,7 +50,9 @@ import {
   EyeOff,
   ExternalLink,
   QrCode as QrIcon,
+  Download,
 } from 'lucide-react';
+import { adminFetch } from '@/hooks/admin/useAdminToken';
 import { toast } from 'sonner';
 
 const TYPE_META: Record<QrCode['type'], { label: string; color: string }> = {
@@ -153,6 +161,27 @@ function QrRow({ qr, token }: { qr: QrCode; token: string | null }) {
     toast.success('URL kopiert');
   }
 
+  async function downloadImage(ext: 'svg' | 'png', size = 1024) {
+    const res = await adminFetch(
+      token,
+      `/api/admin/qr/${qr.slug}/image.${ext}?size=${size}`
+    );
+    if (!res.ok) {
+      toast.error(`Download fehlgeschlagen (${res.status})`);
+      return;
+    }
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `qr-${qr.slug}.${ext}`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+    toast.success(`QR ${qr.slug}.${ext} gespeichert`);
+  }
+
   const meta = TYPE_META[qr.type];
 
   return (
@@ -195,6 +224,24 @@ function QrRow({ qr, token }: { qr: QrCode; token: string | null }) {
               <ExternalLink className="w-3.5 h-3.5" />
             </Button>
           </a>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button size="sm" variant="ghost" title="QR als Bild herunterladen">
+                <Download className="w-3.5 h-3.5" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="bg-neutral-950 border-white/10">
+              <DropdownMenuItem onClick={() => downloadImage('svg')} className="gap-2">
+                <Download className="w-3.5 h-3.5" /> SVG (skalierbar, Druck)
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => downloadImage('png', 1024)} className="gap-2">
+                <Download className="w-3.5 h-3.5" /> PNG 1024 (Social)
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => downloadImage('png', 2048)} className="gap-2">
+                <Download className="w-3.5 h-3.5" /> PNG 2048 (hoch-auflösend)
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
           <Button
             size="sm"
             variant="ghost"
