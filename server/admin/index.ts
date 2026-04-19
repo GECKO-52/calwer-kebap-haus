@@ -1,9 +1,13 @@
 import type { Express } from 'express';
 import { createClient } from '@supabase/supabase-js';
 import { registerAdminQrRoutes } from './qr.route';
+import { registerAdminCategoryRoutes } from './categories.route';
+import { registerAdminProductRoutes } from './products.route';
 
 export { requireAdmin, requireAdminFromEnv } from './auth';
 export { registerAdminQrRoutes } from './qr.route';
+export { registerAdminCategoryRoutes } from './categories.route';
+export { registerAdminProductRoutes } from './products.route';
 
 export interface MountAdminOptions {
   supabaseUrl?: string;
@@ -24,5 +28,7 @@ export function mountAdmin(app: Express, opts: MountAdminOptions = {}): boolean 
 
   const client = createClient(url, key, { auth: { persistSession: false } });
   registerAdminQrRoutes(app, { client, adminToken: token });
+  registerAdminCategoryRoutes(app, { client, adminToken: token });
+  registerAdminProductRoutes(app, { client, adminToken: token });
   return true;
 }
