@@ -113,6 +113,96 @@ describeLive('Admin QR routes — live DB', () => {
     expect(body.targetPath).toBe('/');
     createdSlugs.push(body.slug);
   });
+
+  it('GET /api/admin/qr returns list sorted by createdAt DESC', async () => {
+    const res = await fetch(`${baseUrl}/api/admin/qr`, { headers: hdr() });
+    expect(res.status).toBe(200);
+    const list = await res.json();
+    expect(Array.isArray(list)).toBe(true);
+    // at least the two we just created must be present
+    const mySlugs = list.map((r: { slug: string }) => r.slug);
+    for (const s of createdSlugs) {
+      expect(mySlugs).toContain(s);
+    }
+    // ordering: createdAt descending
+    for (let i = 1; i < list.length; i++) {
+      expect(new Date(list[i - 1].createdAt).getTime()).toBeGreaterThanOrEqual(
+        new Date(list[i].createdAt).getTime()
+      );
+    }
+  });
+
+  it('GET /api/admin/qr?type=flyer filters by type', async () => {
+    const res = await fetch(`${baseUrl}/api/admin/qr?type=flyer`, { headers: hdr() });
+    expect(res.status).toBe(200);
+    const list = await res.json();
+    for (const row of list) {
+      expect(row.type).toBe('flyer');
+    }
+  });
+
+  it('GET without admin token returns 401', async () => {
+    const res = await fetch(`${baseUrl}/api/admin/qr`);
+    expect(res.status).toBe(401);
+  });
+
+  it('PATCH /api/admin/qr/:slug can deactivate', async () => {
+    const slug = createdSlugs[0];
+    const res = await fetch(`${baseUrl}/api/admin/qr/${slug}`, {
+      method: 'PATCH',
+      headers: hdr(),
+      body: JSON.stringify({ active: false }),
+    });
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.slug).toBe(slug);
+    expect(body.active).toBe(false);
+
+    // restore
+    await fetch(`${baseUrl}/api/admin/qr/${slug}`, {
+      method: 'PATCH',
+      headers: hdr(),
+      body: JSON.stringify({ active: true }),
+    });
+  });
+
+  it('PATCH /api/admin/qr/:slug/rotate replaces slug, keeps stats', async () => {
+    const oldSlug = createdSlugs[0];
+
+    // first record one scan so we can verify stats preservation
+    await admin.rpc('record_qr_scan', {
+      slug_arg: oldSlug,
+      at_arg: new Date().toISOString(),
+    });
+
+    const res = await fetch(`${baseUrl}/api/admin/qr/${oldSlug}/rotate`, {
+      method: 'PATCH',
+      headers: hdr(),
+    });
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.slug).not.toBe(oldSlug);
+    expect(body.slug).toMatch(/^[A-Za-z0-9]{8}$/);
+    expect(body.scansTotal).toBeGreaterThanOrEqual(1);
+
+    // old slug should now 404 via resolver (no row)
+    const { data: oldRow } = await admin
+      .from('qr_codes')
+      .select('slug')
+      .eq('slug', oldSlug)
+      .maybeSingle();
+    expect(oldRow).toBeNull();
+
+    createdSlugs[0] = body.slug; // update for cleanup
+  });
+
+  it('PATCH unknown slug returns 404', async () => {
+    const res = await fetch(`${baseUrl}/api/admin/qr/does-not-exist/rotate`, {
+      method: 'PATCH',
+      headers: hdr(),
+    });
+    expect(res.status).toBe(404);
+  });
 });
 
 if (!haveCreds) {
