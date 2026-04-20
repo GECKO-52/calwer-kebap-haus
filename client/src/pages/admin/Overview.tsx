@@ -1,9 +1,21 @@
 import { useMemo } from 'react';
+import { Link } from 'wouter';
+import { AnimatePresence, motion } from 'framer-motion';
 import { useAdminQrList } from '@/hooks/admin/useAdminQr';
 import { useAdminToken } from '@/hooks/admin/useAdminToken';
 import { useOrders, useRealtimeOrders } from '@/hooks/useOrders';
-import { QrCode, ShoppingBag, Bike, Wallet, TrendingUp, Users } from 'lucide-react';
+import { useRecentOrders } from '@/hooks/useRecentOrders';
+import {
+  Clock,
+  QrCode,
+  ShoppingBag,
+  Bike,
+  Wallet,
+  TrendingUp,
+  Users,
+} from 'lucide-react';
 import { StatCard } from '@/components/admin/StatCard';
+import { OrderFeedRow } from '@/components/admin/OrderFeedRow';
 import { computeOrderStats, computeTrend } from '@shared/orderStats';
 import { formatEur } from '@shared/formatters';
 
@@ -11,6 +23,11 @@ export function Overview() {
   const { token } = useAdminToken();
   const { data: qrs } = useAdminQrList(token);
   const { data: orders, isError, refetch } = useOrders();
+  const {
+    data: recentOrders,
+    isLoading: recentLoading,
+    isError: recentError,
+  } = useRecentOrders(5);
   useRealtimeOrders();
 
   // Pure-function transform — tested separately in shared/orderStats. Keeps
@@ -122,6 +139,67 @@ export function Overview() {
           placeholder
         />
       </div>
+
+      <section className="mt-6">
+        <div className="flex items-center justify-between mb-3">
+          <h3 className="text-base font-semibold text-white flex items-center gap-2">
+            <Clock className="w-4 h-4 text-slate-400" />
+            Letzte Bestellungen
+          </h3>
+          <Link
+            href="/admin/orders"
+            className="text-xs text-slate-400 hover:text-white transition-colors"
+          >
+            Alle anzeigen →
+          </Link>
+        </div>
+
+        <div className="rounded-xl border border-white/5 bg-white/[0.01] overflow-hidden">
+          {recentError && (
+            <div className="p-4 text-sm text-red-300">
+              Bestellungen konnten nicht geladen werden.
+            </div>
+          )}
+
+          {!recentError && recentLoading && (
+            <div className="p-8 text-center text-sm text-slate-500">
+              Lade Bestellungen …
+            </div>
+          )}
+
+          {!recentError &&
+            !recentLoading &&
+            (!recentOrders || recentOrders.length === 0) && (
+              <div className="p-8 text-center">
+                <div className="text-sm text-slate-400 mb-1">
+                  Heute noch keine Bestellungen
+                </div>
+                <div className="text-xs text-slate-600">
+                  Dein Laden wartet auf den ersten Kunden.
+                </div>
+              </div>
+            )}
+
+          {!recentError && !recentLoading && recentOrders && recentOrders.length > 0 && (
+            <div className="divide-y divide-white/5">
+              <AnimatePresence initial={false}>
+                {recentOrders.map(order => (
+                  <motion.div
+                    key={order.id}
+                    layout
+                    initial={{ opacity: 0, y: -8 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, height: 0 }}
+                    transition={{ duration: 0.25, ease: 'easeOut' }}
+                  >
+                    <OrderFeedRow order={order} />
+                  </motion.div>
+                ))}
+              </AnimatePresence>
+            </div>
+          )}
+        </div>
+      </section>
     </div>
   );
 }
