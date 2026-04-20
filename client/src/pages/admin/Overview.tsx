@@ -1,89 +1,39 @@
+import { useMemo } from 'react';
 import { useAdminQrList } from '@/hooks/admin/useAdminQr';
 import { useAdminToken } from '@/hooks/admin/useAdminToken';
 import { useOrders, useRealtimeOrders } from '@/hooks/useOrders';
-import { Card } from '@/components/ui/card';
-import { motion } from 'framer-motion';
 import { QrCode, ShoppingBag, Bike, Wallet, TrendingUp, Users } from 'lucide-react';
-import { Link } from 'wouter';
-
-function Stat({
-  label,
-  value,
-  icon: Icon,
-  accent,
-  href,
-  hint,
-  placeholder,
-}: {
-  label: string;
-  value: string | number;
-  icon: typeof QrCode;
-  accent: string;
-  href: string;
-  hint?: string;
-  placeholder?: boolean;
-}) {
-  return (
-    <Link href={href} className="block">
-      <motion.div
-        whileHover={{ y: -2 }}
-        transition={{ type: 'spring', stiffness: 400, damping: 25 }}
-      >
-        <Card
-          className={`
-            relative p-5 bg-white/[0.03] border-white/10 hover:border-white/20 transition overflow-hidden group cursor-pointer
-            ${placeholder ? 'opacity-60' : ''}
-          `}
-        >
-          <div className={`absolute -top-4 -right-4 w-24 h-24 rounded-full blur-2xl opacity-10 ${accent}`} />
-          <div className="relative">
-            <div className="flex items-start justify-between mb-4">
-              <div className={`w-9 h-9 rounded-lg ${accent}/10 border ${accent}/20 flex items-center justify-center`}>
-                <Icon className={`w-4 h-4 ${accent.replace('bg-', 'text-')}`} />
-              </div>
-            </div>
-            <div className="text-3xl font-semibold tabular-nums tracking-tight">{value}</div>
-            <div className="text-xs text-white/50 mt-1">{label}</div>
-            {hint && <div className="text-[10px] text-white/30 mt-2">{hint}</div>}
-          </div>
-        </Card>
-      </motion.div>
-    </Link>
-  );
-}
-
-function isToday(iso: string): boolean {
-  const d = new Date(iso);
-  const now = new Date();
-  return (
-    d.getFullYear() === now.getFullYear() &&
-    d.getMonth() === now.getMonth() &&
-    d.getDate() === now.getDate()
-  );
-}
-
-function formatEuro(cents: number): string {
-  return (cents / 100).toFixed(2) + ' €';
-}
+import { StatCard } from '@/components/admin/StatCard';
+import { computeOrderStats, computeTrend } from '@shared/orderStats';
+import { formatEur } from '@shared/formatters';
 
 export function Overview() {
   const { token } = useAdminToken();
   const { data: qrs } = useAdminQrList(token);
-  const { data: orders } = useOrders();
+  const { data: orders, isError, refetch } = useOrders();
   useRealtimeOrders();
 
-  const totalScans = qrs?.reduce((s, q) => s + q.scansTotal, 0) ?? 0;
-  const activeQrs = qrs?.filter(q => q.active).length ?? 0;
+  // Pure-function transform — tested separately in shared/orderStats. Keeps
+  // the component thin: no date math, no aggregation, no side effects here.
+  const stats = useMemo(() => {
+    if (!orders) return null;
+    return computeOrderStats(orders);
+  }, [orders]);
 
-  const todaysOrders = (orders ?? []).filter(
-    o => isToday(o.createdAt) && o.status !== 'cancelled'
-  );
-  const openOrders = (orders ?? []).filter(
-    o => o.status !== 'delivered' && o.status !== 'cancelled'
-  );
-  const driversOut = openOrders.filter(o => o.status === 'delivering').length;
-  const revenueTodayCents = todaysOrders.reduce((s, o) => s + Number(o.total), 0);
-  const uniqueCustomersToday = new Set(todaysOrders.map(o => o.customerPhone)).size;
+  const totalScans = qrs?.reduce((s, q) => s + q.scansTotal, 0) ?? 0;
+  const activeQrsCount = qrs?.filter(q => q.active).length ?? 0;
+
+  const openOrdersCount =
+    orders?.filter(o => o.status !== 'delivered' && o.status !== 'cancelled').length ?? 0;
+  const driversOutCount =
+    orders?.filter(o => o.status === 'delivering').length ?? 0;
+
+  const revenueTrend = stats
+    ? computeTrend(stats.today.revenue, stats.sameDayLastWeek.revenue)
+    : undefined;
+  const customersTrend = stats
+    ? computeTrend(stats.today.uniqueCustomers, stats.sameDayLastWeek.uniqueCustomers)
+    : undefined;
 
   return (
     <div className="space-y-6">
@@ -94,58 +44,81 @@ export function Overview() {
         </h2>
       </div>
 
+      {isError && (
+        <div
+          role="alert"
+          className="rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-3 flex items-center justify-between"
+        >
+          <div className="text-sm text-red-200">
+            <strong className="font-semibold">
+              Bestellungen konnten nicht geladen werden.
+            </strong>{' '}
+            Reload oder Supabase-Status prüfen.
+          </div>
+          <button
+            onClick={() => refetch()}
+            className="text-sm font-medium text-red-100 hover:text-white px-3 py-1 rounded bg-red-500/20 hover:bg-red-500/30"
+          >
+            Erneut versuchen
+          </button>
+        </div>
+      )}
+
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-        <Stat
+        <StatCard
           label="Offene Bestellungen"
-          value={openOrders.length}
+          value={openOrdersCount}
+          hint={openOrdersCount === 0 ? 'Alles erledigt' : `${openOrdersCount} in Arbeit`}
           icon={ShoppingBag}
-          accent="bg-orange-500"
+          accent="amber"
           href="/admin/orders"
-          hint={
-            openOrders.length > 0
-              ? `${openOrders.filter(o => o.status === 'pending').length} neu · ${openOrders.filter(o => o.status === 'preparing').length} in Zubereitung`
-              : 'Alles erledigt'
-          }
         />
-        <Stat
+
+        <StatCard
           label="Umsatz heute"
-          value={formatEuro(revenueTodayCents)}
+          value={formatEur(stats?.today.revenue ?? 0)}
+          hint={`${stats?.today.orderCount ?? 0} Bestellungen`}
+          trend={revenueTrend}
+          sparklineData={stats?.last7DaysRevenue}
           icon={TrendingUp}
-          accent="bg-cyan-500"
+          accent="emerald"
           href="/admin/analytics"
-          hint={`${todaysOrders.length} Bestellungen`}
         />
-        <Stat
+
+        <StatCard
           label="Kunden heute"
-          value={uniqueCustomersToday}
-          icon={Users}
-          accent="bg-pink-500"
-          href="/admin/analytics"
+          value={stats?.today.uniqueCustomers ?? 0}
           hint="unique nach Telefonnummer"
+          trend={customersTrend}
+          sparklineData={stats?.last7DaysCustomers}
+          icon={Users}
+          accent="violet"
         />
-        <Stat
+
+        <StatCard
           label="Fahrer unterwegs"
-          value={driversOut}
+          value={driversOutCount}
+          hint={driversOutCount === 0 ? 'Niemand unterwegs' : `${driversOutCount} auf Tour`}
           icon={Bike}
-          accent="bg-blue-500"
+          accent="blue"
           href="/admin/fahrer"
-          hint={driversOut > 0 ? 'Aktiv ausliefernd' : 'Niemand unterwegs'}
         />
-        <Stat
+
+        <StatCard
           label="Aktive QR-Codes"
-          value={activeQrs}
-          icon={QrCode}
-          accent="bg-emerald-500"
-          href="/admin/qr"
+          value={activeQrsCount}
           hint={`${totalScans} Scans insgesamt`}
+          icon={QrCode}
+          accent="rose"
+          href="/admin/qr"
         />
-        <Stat
+
+        <StatCard
           label="Wallet-Verbindlichkeit"
           value="—"
+          hint="Phase 2"
           icon={Wallet}
-          accent="bg-purple-500"
-          href="/admin/wallet"
-          hint="Wallet-Modul in Phase 2"
+          accent="slate"
           placeholder
         />
       </div>
