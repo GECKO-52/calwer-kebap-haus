@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { getProductImage } from '@/lib/productImages';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Plus, Minus, X, Star, Zap, Info } from 'lucide-react';
 import { Button } from './ui/button';
@@ -93,10 +94,12 @@ export function ProductCard({ product, index, onAddToCart }: ProductCardProps) {
     } else {
       // Döner/Yufka menu formatting
       const itemName = product.name.toLowerCase().includes('yufka') ? 'Yufka' : 'Döner';
+      const item1Parts = [config.item1.sauce || '', ...config.item1.extras].filter(Boolean);
+      const item2Parts = [config.item2.sauce || '', ...config.item2.extras].filter(Boolean);
       menuExtras = [
-        `${itemName} 1: ${config.item1.sauce}${config.item1.extras.length > 0 ? ', ' + config.item1.extras.join(', ') : ''}`,
-        `${itemName} 2: ${config.item2.sauce}${config.item2.extras.length > 0 ? ', ' + config.item2.extras.join(', ') : ''}`,
-        `Pommes: ${config.pommesSauce}`,
+        `${itemName} 1${item1Parts.length > 0 ? ': ' + item1Parts.join(', ') : ''}`,
+        `${itemName} 2${item2Parts.length > 0 ? ': ' + item2Parts.join(', ') : ''}`,
+        ...(config.pommesSauce && config.pommesSauce !== 'keine Sauce' ? [`Pommes: ${config.pommesSauce}`] : ['Pommes']),
         `Getränk: ${config.drink}`
       ];
       // Calculate extras price for döner/yufka (mit Käse, mit Schafskäse)
@@ -188,6 +191,12 @@ export function ProductCard({ product, index, onAddToCart }: ProductCardProps) {
           setShowMenuConfig(true);
         } else if (product.slug.startsWith('pizza-') && product.hasVariants) {
           setShowPizzaConfig(true);
+        } else if (product.slug.startsWith('calzone-') || product.slug === 'vegetarische-calzone') {
+          setShowCalzoneConfig(true);
+        } else if (product.slug.startsWith('pide-')) {
+          setShowPideConfig(true);
+        } else if (product.slug.includes('salat') || product.slug === 'hirtensalat') {
+          setShowSalatConfig(true);
         } else {
           setShowDialog(true);
         }
@@ -208,9 +217,10 @@ export function ProductCard({ product, index, onAddToCart }: ProductCardProps) {
         {product.imageUrl && (
           <div className="aspect-[4/3] overflow-hidden relative">
             <img
-              src={product.imageUrl}
+              src={getProductImage(product.slug, product.imageUrl)}
               alt={product.name}
               className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-700"
+              onError={(e) => { (e.target as HTMLImageElement).src = '/images/gemischter-salat.jpg'; }}
             />
             <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-transparent" />
           </div>
@@ -288,9 +298,10 @@ export function ProductCard({ product, index, onAddToCart }: ProductCardProps) {
             {product.imageUrl && (
               <div className="aspect-video overflow-hidden rounded-2xl">
                 <img
-                  src={product.imageUrl}
+                  src={getProductImage(product.slug, product.imageUrl)}
                   alt={product.name}
                   className="w-full h-full object-cover"
+                  onError={(e) => { (e.target as HTMLImageElement).src = '/images/gemischter-salat.jpg'; }}
                 />
               </div>
             )}
@@ -324,31 +335,66 @@ export function ProductCard({ product, index, onAddToCart }: ProductCardProps) {
               </div>
             )}
             
-            {/* Extras-Auswahl (für Döner) */}
-            {hasExtras && product.variants && (
-              <div className="space-y-4">
-                <h4 className="font-semibold text-lg">Extras wählen:</h4>
-                <div className="space-y-2">
-                  {product.variants.map((extra, idx) => (
-                    <label
-                      key={idx}
-                      className="flex items-center gap-3 p-3 rounded-xl border border-border hover:border-primary/50 cursor-pointer transition-all"
-                    >
-                      <Checkbox
-                        checked={selectedExtras.includes(extra.name)}
-                        onCheckedChange={() => toggleExtra(extra.name)}
-                      />
-                      <span className="flex-1">{extra.name}</span>
-                      {extra.price > 0 && (
-                        <span className="text-primary font-bold">
-                          +{(extra.price / 100).toFixed(2)} €
-                        </span>
-                      )}
-                    </label>
-                  ))}
+            {/* Extras-Auswahl (für Döner, Falafel etc.) */}
+            {hasExtras && product.variants && (() => {
+              const removeOptions = product.variants!.filter(v => v.name.startsWith('ohne'));
+              const addOptions = product.variants!.filter(v => v.name.startsWith('mit'));
+              const sauceOptions = product.variants!.filter(v =>
+                !v.name.startsWith('ohne') && !v.name.startsWith('mit')
+              );
+              return (
+                <div className="space-y-5">
+                  {/* Zutaten abwählen */}
+                  {removeOptions.length > 0 && (
+                    <div className="space-y-2">
+                      <h4 className="font-semibold text-lg">Zutaten abwählen:</h4>
+                      <div className="space-y-2">
+                        {removeOptions.map((extra, idx) => (
+                          <label key={`remove-${idx}`} className="flex items-center gap-3 p-3 rounded-xl border border-border hover:border-primary/50 cursor-pointer transition-all">
+                            <Checkbox checked={selectedExtras.includes(extra.name)} onCheckedChange={() => toggleExtra(extra.name)} />
+                            <span className="flex-1">{extra.name}</span>
+                          </label>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                  {/* Extras hinzufügen */}
+                  {addOptions.length > 0 && (
+                    <div className="space-y-2">
+                      <h4 className="font-semibold text-lg">Extras hinzufügen:</h4>
+                      <div className="space-y-2">
+                        {addOptions.map((extra, idx) => (
+                          <label key={`add-${idx}`} className="flex items-center gap-3 p-3 rounded-xl border border-border hover:border-primary/50 cursor-pointer transition-all">
+                            <Checkbox checked={selectedExtras.includes(extra.name)} onCheckedChange={() => toggleExtra(extra.name)} />
+                            <span className="flex-1">{extra.name}</span>
+                            {extra.price > 0 && (
+                              <span className="text-primary font-bold">+{(extra.price / 100).toFixed(2)} €</span>
+                            )}
+                          </label>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                  {/* Saucen */}
+                  {sauceOptions.length > 0 && (
+                    <div className="space-y-2">
+                      <h4 className="font-semibold text-lg">Sauce wählen:</h4>
+                      <div className="space-y-2">
+                        {sauceOptions.map((extra, idx) => (
+                          <label key={`sauce-${idx}`} className="flex items-center gap-3 p-3 rounded-xl border border-border hover:border-primary/50 cursor-pointer transition-all">
+                            <Checkbox checked={selectedExtras.includes(extra.name)} onCheckedChange={() => toggleExtra(extra.name)} />
+                            <span className="flex-1">{extra.name}</span>
+                            {extra.price > 0 && (
+                              <span className="text-primary font-bold">+{(extra.price / 100).toFixed(2)} €</span>
+                            )}
+                          </label>
+                        ))}
+                      </div>
+                    </div>
+                  )}
                 </div>
-              </div>
-            )}
+              );
+            })()}
             
             {/* Menge */}
             <div className="flex items-center justify-between p-4 rounded-xl bg-muted/50">
@@ -449,18 +495,16 @@ export function ProductCard({ product, index, onAddToCart }: ProductCardProps) {
             // Total price = size price + extras price
             const totalPrice = config.sizePrice + extrasPrice;
             
-            // Format extras for display
-            const extrasDisplay = config.extras.length > 0 
-              ? [`Größe: ${config.size}`, ...config.extras]
-              : [`Größe: ${config.size}`];
-            
-            // Create modified product with correct price
+            // Größe kommt aus variants-Array, nicht in extras schmuggeln
+            const sizeIndex = product.variants?.findIndex(v => v.name === config.size) ?? 0;
+
+            // Extras enthalten NUR echte Sonderwünsche (ohne Zwiebeln, mit Käse, etc.)
             const productWithPrice = {
               ...product,
               basePrice: totalPrice
             };
-            
-            onAddToCart(productWithPrice, 1, extrasDisplay, 0);
+
+            onAddToCart(productWithPrice, 1, config.extras, sizeIndex);
             setShowPizzaConfig(false);
           }}
         />

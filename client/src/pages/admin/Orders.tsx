@@ -1,4 +1,4 @@
-import { useOrders, useUpdateOrderStatus, useRealtimeOrders } from '@/hooks/useOrders';
+import { useOrders, useOrderItems, useUpdateOrderStatus, useRealtimeOrders } from '@/hooks/useOrders';
 import { Card } from '@/components/ui/card';
 import {
   Select,
@@ -31,6 +31,7 @@ export function Orders() {
   const revenueToday = orders
     ?.filter(o => new Date(o.createdAt).toDateString() === new Date().toDateString() && o.status !== 'cancelled')
     .reduce((s, o) => s + Number(o.total), 0) ?? 0;
+  const { data: itemsByOrder = {} } = useOrderItems(filtered.map(o => o.id));
 
   return (
     <div className="space-y-6">
@@ -94,6 +95,11 @@ export function Orders() {
                       <div className="text-xs text-white/50 mt-0.5">
                         {order.deliveryStreet} {order.deliveryHouseNumber}, {order.deliveryPostalCode} {order.deliveryCity}
                       </div>
+                      {order.deliveryNotes && (
+                        <div className="text-xs text-emerald-300/80 mt-1">
+                          📝 {order.deliveryNotes}
+                        </div>
+                      )}
                     </div>
                     <div className="flex items-center gap-3">
                       <div className="text-right">
@@ -123,6 +129,46 @@ export function Orders() {
                       </Select>
                     </div>
                   </div>
+
+                  {/* Bestellte Artikel */}
+                  {itemsByOrder[order.id]?.length ? (
+                    <div className="mt-3 pt-3 border-t border-white/10">
+                      <div className="text-[10px] uppercase tracking-wider text-white/40 mb-2">
+                        Bestellung
+                      </div>
+                      <ul className="space-y-2">
+                        {itemsByOrder[order.id].map(item => (
+                          <li key={item.id} className="flex flex-col gap-1 text-sm">
+                            <div className="flex items-baseline justify-between gap-3">
+                              <div className="flex-1 min-w-0">
+                                <span className="font-mono text-emerald-400 mr-2 tabular-nums">
+                                  {item.quantity}×
+                                </span>
+                                <span className="text-white">{item.productName}</span>
+                                {item.variant && (
+                                  <span className="text-white/60 ml-2">· {item.variant}</span>
+                                )}
+                              </div>
+                              <span className="font-mono tabular-nums text-white/80 whitespace-nowrap">
+                                {(item.totalPrice / 100).toFixed(2)} €
+                              </span>
+                            </div>
+                            {item.extras && item.extras.length > 0 && (
+                              <ul className="ml-7 text-xs text-amber-300/90 space-y-0.5">
+                                {item.extras.map((extra, idx) => (
+                                  <li key={idx}>· {extra}</li>
+                                ))}
+                              </ul>
+                            )}
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  ) : (
+                    <div className="mt-3 pt-3 border-t border-white/10 text-xs text-white/40 italic">
+                      Keine Artikel-Daten gefunden
+                    </div>
+                  )}
                 </Card>
               </motion.div>
             );
