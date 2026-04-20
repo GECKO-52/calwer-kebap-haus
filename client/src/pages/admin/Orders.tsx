@@ -1,7 +1,5 @@
 import { useOrders, useUpdateOrderStatus, useRealtimeOrders } from '@/hooks/useOrders';
 import { Card } from '@/components/ui/card';
-import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
 import {
   Select,
   SelectContent,
@@ -11,18 +9,16 @@ import {
 } from '@/components/ui/select';
 import { useState } from 'react';
 import { motion } from 'framer-motion';
-import { Package, Clock, CheckCircle2, XCircle, TrendingUp, ShoppingBag } from 'lucide-react';
+import { ShoppingBag } from 'lucide-react';
+import { OrderStatusBadge } from '@/components/admin/OrderStatusBadge';
+import {
+  ALL_ORDER_STATUSES,
+  getOrderStatusMeta,
+  isActiveOrder,
+  type OrderStatus,
+} from '@shared/orderStatus';
 
-type Status = 'pending' | 'confirmed' | 'preparing' | 'delivering' | 'delivered' | 'cancelled';
-
-const STATUS: Record<Status, { label: string; color: string; icon: typeof Clock }> = {
-  pending: { label: 'Ausstehend', color: 'bg-yellow-500/15 text-yellow-300 border-yellow-500/30', icon: Clock },
-  confirmed: { label: 'Bestätigt', color: 'bg-blue-500/15 text-blue-300 border-blue-500/30', icon: CheckCircle2 },
-  preparing: { label: 'Zubereitung', color: 'bg-purple-500/15 text-purple-300 border-purple-500/30', icon: Package },
-  delivering: { label: 'Unterwegs', color: 'bg-orange-500/15 text-orange-300 border-orange-500/30', icon: TrendingUp },
-  delivered: { label: 'Geliefert', color: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30', icon: CheckCircle2 },
-  cancelled: { label: 'Storniert', color: 'bg-red-500/15 text-red-300 border-red-500/30', icon: XCircle },
-};
+type Status = OrderStatus;
 
 export function Orders() {
   const { data: orders, isLoading } = useOrders();
@@ -31,7 +27,7 @@ export function Orders() {
   const [filter, setFilter] = useState<Status | 'all'>('all');
 
   const filtered = !orders ? [] : filter === 'all' ? orders : orders.filter(o => o.status === filter);
-  const openCount = orders?.filter(o => o.status !== 'delivered' && o.status !== 'cancelled').length ?? 0;
+  const openCount = orders?.filter(o => isActiveOrder(o.status as OrderStatus)).length ?? 0;
   const revenueToday = orders
     ?.filter(o => new Date(o.createdAt).toDateString() === new Date().toDateString() && o.status !== 'cancelled')
     .reduce((s, o) => s + Number(o.total), 0) ?? 0;
@@ -51,8 +47,10 @@ export function Orders() {
           </SelectTrigger>
           <SelectContent className="bg-neutral-950 border-white/10">
             <SelectItem value="all">Alle</SelectItem>
-            {Object.entries(STATUS).map(([k, m]) => (
-              <SelectItem key={k} value={k}>{m.label}</SelectItem>
+            {ALL_ORDER_STATUSES.map(s => (
+              <SelectItem key={s} value={s}>
+                {getOrderStatusMeta(s).label}
+              </SelectItem>
             ))}
           </SelectContent>
         </Select>
@@ -70,8 +68,6 @@ export function Orders() {
       ) : (
         <div className="space-y-3">
           {filtered.map(order => {
-            const meta = STATUS[order.status as Status];
-            const Icon = meta.icon;
             return (
               <motion.div
                 key={order.id}
@@ -83,10 +79,7 @@ export function Orders() {
                   <div className="flex items-start justify-between gap-4 flex-wrap">
                     <div className="flex-1 min-w-[240px]">
                       <div className="flex items-center gap-3 mb-2">
-                        <Badge className={`${meta.color} border gap-1`}>
-                          <Icon className="w-3 h-3" />
-                          {meta.label}
-                        </Badge>
+                        <OrderStatusBadge status={order.status as OrderStatus} />
                         <span className="text-xs text-white/40 font-mono">#{order.orderNumber}</span>
                         <span className="text-xs text-white/40">
                           {new Date(order.createdAt).toLocaleString('de-DE', {
@@ -121,8 +114,10 @@ export function Orders() {
                           <SelectValue />
                         </SelectTrigger>
                         <SelectContent className="bg-neutral-950 border-white/10">
-                          {Object.entries(STATUS).map(([k, m]) => (
-                            <SelectItem key={k} value={k}>{m.label}</SelectItem>
+                          {ALL_ORDER_STATUSES.map(s => (
+                            <SelectItem key={s} value={s}>
+                              {getOrderStatusMeta(s).label}
+                            </SelectItem>
                           ))}
                         </SelectContent>
                       </Select>
