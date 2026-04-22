@@ -1,5 +1,6 @@
 import { useOrders, useOrderItems, useUpdateOrderStatus, useRealtimeOrders } from '@/hooks/useOrders';
 import { Card } from '@/components/ui/card';
+import { Button } from '@/components/ui/button';
 import {
   Select,
   SelectContent,
@@ -7,9 +8,10 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
-import { ShoppingBag } from 'lucide-react';
+import { ShoppingBag, CheckCircle2, Package, Truck, XCircle, Loader2 } from 'lucide-react';
+import { toast } from 'sonner';
 import { OrderStatusBadge } from '@/components/admin/OrderStatusBadge';
 import {
   ALL_ORDER_STATUSES,
@@ -20,11 +22,65 @@ import {
 
 type Status = OrderStatus;
 
+interface QuickAction {
+  next: Status;
+  label: string;
+  icon: typeof CheckCircle2;
+  color: string;
+}
+
+function quickActions(current: Status): QuickAction[] {
+  switch (current) {
+    case 'pending':
+      return [
+        { next: 'confirmed', label: 'Annehmen', icon: CheckCircle2, color: 'bg-blue-500/20 hover:bg-blue-500/30 text-blue-200 border-blue-400/40' },
+        { next: 'cancelled', label: 'Stornieren', icon: XCircle, color: 'bg-red-500/15 hover:bg-red-500/25 text-red-200 border-red-400/40' },
+      ];
+    case 'confirmed':
+      return [
+        { next: 'preparing', label: 'In Zubereitung', icon: Package, color: 'bg-purple-500/20 hover:bg-purple-500/30 text-purple-200 border-purple-400/40' },
+        { next: 'cancelled', label: 'Stornieren', icon: XCircle, color: 'bg-red-500/15 hover:bg-red-500/25 text-red-200 border-red-400/40' },
+      ];
+    case 'preparing':
+      return [
+        { next: 'delivering', label: 'Unterwegs', icon: Truck, color: 'bg-orange-500/20 hover:bg-orange-500/30 text-orange-200 border-orange-400/40' },
+        { next: 'cancelled', label: 'Stornieren', icon: XCircle, color: 'bg-red-500/15 hover:bg-red-500/25 text-red-200 border-red-400/40' },
+      ];
+    case 'delivering':
+      return [
+        { next: 'delivered', label: 'Geliefert', icon: CheckCircle2, color: 'bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-200 border-emerald-400/40' },
+      ];
+    default:
+      return [];
+  }
+}
+
+/** Wartezeit zwischen "Annehmen" → automatisch "In Zubereitung" (ms) */
+const AUTO_TO_PREPARING_MS = 2000;
+
 export function Orders() {
   const { data: orders, isLoading } = useOrders();
   const updateStatus = useUpdateOrderStatus();
   useRealtimeOrders();
   const [filter, setFilter] = useState<Status | 'all'>('all');
+
+  // Auto-Transition Timer pro Order. Cleanup bei Unmount.
+  const autoTimers = useRef(new Map<number, ReturnType<typeof setTimeout>>());
+  useEffect(() => {
+    const timers = autoTimers.current;
+    return () => {
+      timers.forEach(clearTimeout);
+      timers.clear();
+    };
+  }, []);
+
+  const cancelAutoTimer = (orderId: number) => {
+    const t = autoTimers.current.get(orderId);
+    if (t) {
+      clearTimeout(t);
+      autoTimers.current.delete(orderId);
+    }
+  };
 
   const filtered = !orders ? [] : filter === 'all' ? orders : orders.filter(o => o.status === filter);
   const openCount = orders?.filter(o => isActiveOrder(o.status as OrderStatus)).length ?? 0;
@@ -101,7 +157,7 @@ export function Orders() {
                         </div>
                       )}
                     </div>
-                    <div className="flex items-center gap-3">
+                    <div className="flex flex-col items-end gap-2">
                       <div className="text-right">
                         <div className="text-lg font-semibold tabular-nums">
                           {(Number(order.total) / 100).toFixed(2)} €
@@ -110,23 +166,87 @@ export function Orders() {
                           {order.paymentMethod}
                         </div>
                       </div>
-                      <Select
-                        value={order.status}
-                        onValueChange={v =>
-                          updateStatus.mutate({ orderId: order.id, status: v as Status })
-                        }
-                      >
-                        <SelectTrigger className="w-36 bg-black/40 border-white/10">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent className="bg-neutral-950 border-white/10">
-                          {ALL_ORDER_STATUSES.map(s => (
-                            <SelectItem key={s} value={s}>
-                              {getOrderStatusMeta(s).label}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
+                      <div className="flex flex-wrap items-center gap-1.5 justify-end">
+                        {quickActions(order.status as Status).map(a => {
+                          const Icon = a.icon;
+                          const isThisPending =
+                            updateStatus.isPending &&
+                            updateStatus.variables?.orderId === order.id &&
+                            updateStatus.variables?.status === a.next;
+                          return (
+                            <Button
+                              key={a.next}
+                              size="sm"
+                              variant="outline"
+                              className={`h-8 px-3 text-xs gap-1.5 border ${a.color}`}
+                              onClick={() => {
+                                // Jede manuelle Aktion bricht eine laufende Auto-Transition für diese Order ab.
+                                cancelAutoTimer(order.id);
+                                const isAccept =
+                                  order.status === 'pending' && a.next === 'confirmed';
+                                updateStatus.mutate(
+                                  { orderId: order.id, status: a.next },
+                                  {
+                                    onSuccess: () => {
+                                      toast.success(
+                                        `Bestellung ${order.orderNumber} → ${getOrderStatusMeta(a.next).label}`,
+                                      );
+                                      // Nur "Annehmen": nach 2s automatisch auf "In Zubereitung"
+                                      if (isAccept) {
+                                        const t = setTimeout(() => {
+                                          updateStatus.mutate(
+                                            { orderId: order.id, status: 'preparing' },
+                                            {
+                                              onSuccess: () =>
+                                                toast.info(
+                                                  `Bestellung ${order.orderNumber} → In Zubereitung`,
+                                                ),
+                                              onError: err =>
+                                                toast.error(
+                                                  `Auto-Transition fehlgeschlagen: ${(err as Error).message}`,
+                                                ),
+                                            },
+                                          );
+                                          autoTimers.current.delete(order.id);
+                                        }, AUTO_TO_PREPARING_MS);
+                                        autoTimers.current.set(order.id, t);
+                                      }
+                                    },
+                                    onError: err =>
+                                      toast.error(`Status nicht gespeichert: ${(err as Error).message}`),
+                                  },
+                                );
+                              }}
+                              disabled={updateStatus.isPending}
+                            >
+                              {isThisPending ? (
+                                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                              ) : (
+                                <Icon className="w-3.5 h-3.5" />
+                              )}
+                              {a.label}
+                            </Button>
+                          );
+                        })}
+                        <Select
+                          value={order.status}
+                          onValueChange={v => {
+                            cancelAutoTimer(order.id);
+                            updateStatus.mutate({ orderId: order.id, status: v as Status });
+                          }}
+                        >
+                          <SelectTrigger className="h-8 w-9 px-1.5 bg-black/40 border-white/10" title="Status manuell wählen">
+                            <SelectValue>⋯</SelectValue>
+                          </SelectTrigger>
+                          <SelectContent className="bg-neutral-950 border-white/10">
+                            {ALL_ORDER_STATUSES.map(s => (
+                              <SelectItem key={s} value={s}>
+                                {getOrderStatusMeta(s).label}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      </div>
                     </div>
                   </div>
 

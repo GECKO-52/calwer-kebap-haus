@@ -23,13 +23,26 @@ interface CreateOrderInput {
   totalAmount: number;
 }
 
+// Ab diesem Zeitstempel werden Bestellnummern sequenziell ab 1 vergeben.
+// Bestellungen davor behalten ihre alte ORD-{timestamp}-{random}-Nummer.
+const ORDER_NUMBER_RESET_AT = '2026-04-20T22:00:00.000Z';
+
+async function nextSequentialOrderNumber(): Promise<string> {
+  if (!supabase) return `ORD-${Date.now()}`;
+  const { count } = await supabase
+    .from('orders')
+    .select('*', { count: 'exact', head: true })
+    .gte('createdAt', ORDER_NUMBER_RESET_AT);
+  return `ORD-${(count ?? 0) + 1}`;
+}
+
 export function useCreateOrder() {
   return useMutation({
     mutationFn: async (input: CreateOrderInput) => {
       if (!supabase) throw new Error('Supabase ist nicht konfiguriert');
 
-      // Generate order number
-      const orderNumber = `ORD-${Date.now()}-${Math.random().toString(36).substr(2, 9).toUpperCase()}`;
+      // Sequenzielle Bestellnummer (ORD-1, ORD-2, ...)
+      const orderNumber = await nextSequentialOrderNumber();
 
       // Create order
       const { data: order, error: orderError } = await supabase
@@ -191,16 +204,23 @@ export function useRealtimeOrders() {
 }
 
 export function useUpdateOrderStatus() {
+  const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async ({ orderId, status }: { orderId: number; status: Order['status'] }) => {
       if (!supabase) throw new Error('Supabase ist nicht konfiguriert');
-      const { error } = await supabase
+      const { data, error } = await supabase
         .from('orders')
         .update({ status })
-        .eq('id', orderId);
-
+        .eq('id', orderId)
+        .select();
       if (error) throw error;
+      if (!data || data.length === 0) {
+        throw new Error('Status-Änderung wurde von der DB ignoriert (RLS-Policy?). 0 rows betroffen.');
+      }
       return { success: true };
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['orders'] });
     },
   });
 }
