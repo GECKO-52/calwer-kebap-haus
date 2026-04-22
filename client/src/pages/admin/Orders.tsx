@@ -10,7 +10,7 @@ import {
 } from '@/components/ui/select';
 import { useEffect, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
-import { ShoppingBag, CheckCircle2, Package, Truck, XCircle, Loader2 } from 'lucide-react';
+import { ShoppingBag, CheckCircle2, Package, Truck, XCircle, Loader2, Printer } from 'lucide-react';
 import { toast } from 'sonner';
 import { OrderStatusBadge } from '@/components/admin/OrderStatusBadge';
 import {
@@ -228,6 +228,22 @@ export function Orders() {
                             </Button>
                           );
                         })}
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          className="h-8 px-3 text-xs gap-1.5 border-white/15 bg-white/5 hover:bg-white/10"
+                          onClick={() =>
+                            window.open(
+                              `/print/order/${order.id}`,
+                              '_blank',
+                              'width=420,height=720',
+                            )
+                          }
+                          title="Beleg drucken (mit QR-Code für Fahrer)"
+                        >
+                          <Printer className="w-3.5 h-3.5" />
+                          Drucken
+                        </Button>
                         <Select
                           value={order.status}
                           onValueChange={v => {

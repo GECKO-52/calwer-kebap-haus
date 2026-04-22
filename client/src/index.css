@@ -180,9 +180,198 @@
     background: linear-gradient(135deg, rgba(255, 255, 255, 0.05) 0%, rgba(255, 255, 255, 0.02) 100%);
     backdrop-filter: blur(12px);
     border: 1px solid rgba(255, 255, 255, 0.1);
-    box-shadow: 
+    box-shadow:
       0 8px 32px 0 rgba(0, 0, 0, 0.37),
       inset 0 1px 0 0 rgba(255, 255, 255, 0.1);
+  }
+
+  /* Kasse: Calwer-Logo Hintergrund + Crystal-Glass Karten */
+  .checkout-bg {
+    position: relative;
+    background-color: #0a0a0a;
+    background-image:
+      radial-gradient(ellipse at top, rgba(16, 185, 129, 0.20) 0%, transparent 55%),
+      radial-gradient(ellipse at bottom, rgba(249, 115, 22, 0.10) 0%, transparent 60%),
+      linear-gradient(to bottom, rgba(0, 0, 0, 0.20) 0%, rgba(0, 0, 0, 0.32) 100%),
+      url('/images/calwer-logo-bg.png');
+    background-size: auto, auto, auto, contain;
+    background-position: center, center, center, center top;
+    background-repeat: no-repeat;
+    background-attachment: scroll, scroll, scroll, fixed;
+  }
+
+  /* Crystal-Glass Karten in der Kasse — fast komplett transparent */
+  .checkout-bg .glossy-card {
+    background: transparent !important;
+    backdrop-filter: blur(8px) saturate(160%);
+    -webkit-backdrop-filter: blur(8px) saturate(160%);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    box-shadow: none;
+    transition: border-color 0.3s ease;
+  }
+  .checkout-bg .glossy-card:hover {
+    border-color: rgba(52, 211, 153, 0.30);
+  }
+
+  /* Lesbarkeit auf Logo-Hintergrund */
+  .checkout-bg .glossy-card,
+  .checkout-bg .glossy-card * {
+    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.85), 0 0 8px rgba(0, 0, 0, 0.6);
+  }
+
+  /* Warenkorb-Sidebar: Ultra-Glossy Crystal-Glass — scharfe Edges, mehrlagige Highlights */
+  .cart-glass .glossy-card {
+    position: relative;
+    background:
+      linear-gradient(135deg,
+        rgba(255, 255, 255, 0.08) 0%,
+        rgba(255, 255, 255, 0.02) 35%,
+        rgba(255, 255, 255, 0.04) 100%) !important;
+    backdrop-filter: blur(20px) saturate(200%) contrast(108%);
+    -webkit-backdrop-filter: blur(20px) saturate(200%) contrast(108%);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    box-shadow:
+      0 12px 32px -12px rgba(0, 0, 0, 0.6),
+      0 0 0 0.5px rgba(255, 255, 255, 0.04),
+      inset 0 1.5px 0.5px -0.5px rgba(255, 255, 255, 0.45),
+      inset 0 1px 0 0 rgba(255, 255, 255, 0.22),
+      inset 0 -1.5px 0.5px -0.5px rgba(0, 0, 0, 0.45),
+      inset 1px 0 0.5px -0.5px rgba(255, 255, 255, 0.10),
+      inset -1px 0 0.5px -0.5px rgba(255, 255, 255, 0.06);
+    overflow: hidden;
+    isolation: isolate;
+    transition: border-color 0.35s ease, transform 0.35s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.35s ease;
+  }
+  /* Diagonaler Specular-Reflex */
+  .cart-glass .glossy-card::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background: linear-gradient(135deg,
+      rgba(255, 255, 255, 0.16) 0%,
+      rgba(255, 255, 255, 0.04) 14%,
+      transparent 32%);
+    border-radius: inherit;
+    z-index: 0;
+    mix-blend-mode: screen;
+  }
+  .cart-glass .glossy-card > * {
+    position: relative;
+    z-index: 1;
+  }
+  .cart-glass .glossy-card:hover {
+    transform: translateY(-2px);
+    border-color: rgba(52, 211, 153, 0.35);
+    box-shadow:
+      0 18px 40px -12px rgba(0, 0, 0, 0.7),
+      0 0 0 1px rgba(52, 211, 153, 0.20),
+      0 0 40px -10px rgba(52, 211, 153, 0.30),
+      inset 0 1.5px 0.5px -0.5px rgba(255, 255, 255, 0.55),
+      inset 0 1px 0 0 rgba(255, 255, 255, 0.30),
+      inset 0 -1.5px 0.5px -0.5px rgba(0, 0, 0, 0.45);
+  }
+
+  /* Sharp Text Rendering — alle Schriften im Warenkorb gestochen scharf, grün wie weiss */
+  .cart-glass,
+  .cart-glass * {
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: geometricPrecision;
+  }
+  .cart-glass .text-primary {
+    color: #34d399 !important;
+    text-shadow:
+      0 0 1px rgba(52, 211, 153, 0.6),
+      0 1px 2px rgba(0, 0, 0, 0.5);
+  }
+  .cart-glass .text-white,
+  .cart-glass span,
+  .cart-glass p,
+  .cart-glass h1,
+  .cart-glass h2,
+  .cart-glass h3 {
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6);
+  }
+
+  /* Liefer-Info Box im Warenkorb — Glas, kein graues Rechteck */
+  .cart-info-glass {
+    background:
+      linear-gradient(135deg,
+        rgba(52, 211, 153, 0.10) 0%,
+        rgba(52, 211, 153, 0.04) 100%);
+    backdrop-filter: blur(16px) saturate(180%);
+    -webkit-backdrop-filter: blur(16px) saturate(180%);
+    border: 1px solid rgba(52, 211, 153, 0.30);
+    box-shadow:
+      0 8px 24px -8px rgba(0, 0, 0, 0.5),
+      inset 0 1px 0 0 rgba(255, 255, 255, 0.18),
+      inset 0 -1px 0 0 rgba(0, 0, 0, 0.30);
+  }
+
+  /* Kasse: alle Schriften weiss + scharf, kein Glow-Halo, keine Accent-Boxen */
+  .checkout-bg,
+  .checkout-bg * {
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: geometricPrecision;
+  }
+  .checkout-bg .text-muted-foreground {
+    color: rgba(255, 255, 255, 0.88) !important;
+  }
+  .checkout-bg .text-primary {
+    color: #34d399 !important;
+    text-shadow:
+      0 0 1px rgba(52, 211, 153, 0.5),
+      0 1px 2px rgba(0, 0, 0, 0.55);
+  }
+  /* "Gesamt"-Preis: kein dunkles Rechteck/Glow mehr */
+  .checkout-bg .glow-green {
+    box-shadow: none !important;
+  }
+  /* Untere Info-Box (Lieferzeit/Mindestbestellwert) — transparent glass statt Accent-Box */
+  .checkout-bg .bg-accent\/10 {
+    background-color: transparent !important;
+    backdrop-filter: blur(10px) saturate(160%);
+    -webkit-backdrop-filter: blur(10px) saturate(160%);
+    border: 1px solid rgba(255, 255, 255, 0.10);
+  }
+  /* Bestätigungs-Hint Box (rounded border bg-muted) ebenfalls glas */
+  .checkout-bg .bg-muted\/30 {
+    background-color: transparent !important;
+    backdrop-filter: blur(10px) saturate(160%);
+    -webkit-backdrop-filter: blur(10px) saturate(160%);
+  }
+
+  /* Inputs in Kasse: WEISSES Feld mit SCHWARZER Schrift für maximale Lesbarkeit */
+  .checkout-bg input {
+    background-color: #fff !important;
+    border-color: rgba(0, 0, 0, 0.15);
+    color: #000 !important;
+    text-shadow: none !important;
+  }
+  .checkout-bg input::placeholder {
+    color: rgba(0, 0, 0, 0.45);
+    text-shadow: none;
+  }
+  .checkout-bg input:hover {
+    border-color: rgba(0, 0, 0, 0.30);
+  }
+  .checkout-bg input:focus,
+  .checkout-bg input:focus-visible {
+    background-color: #fff !important;
+    border-color: rgba(16, 185, 129, 0.8);
+    box-shadow: 0 0 0 3px rgba(52, 211, 153, 0.25);
+    outline: none;
+  }
+  /* Autofill: Browser-Background als reines Weiss + schwarze Schrift erzwingen */
+  .checkout-bg input:-webkit-autofill,
+  .checkout-bg input:-webkit-autofill:hover,
+  .checkout-bg input:-webkit-autofill:focus {
+    -webkit-box-shadow: 0 0 0 1000px #fff inset !important;
+    -webkit-text-fill-color: #000 !important;
+    caret-color: #000 !important;
+    transition: background-color 9999s ease-out 0s;
   }
 }
 
@@ -267,6 +456,112 @@
   }
 }
 
+/* ===== iOS App Mobile Optimierungen ===== */
+
+/* Safe Area Insets */
+:root {
+  --sat: env(safe-area-inset-top, 0px);
+  --sar: env(safe-area-inset-right, 0px);
+  --sab: env(safe-area-inset-bottom, 0px);
+  --sal: env(safe-area-inset-left, 0px);
+}
+
+/* iOS-specific: prevent rubber banding, tap highlight */
+@supports (-webkit-touch-callout: none) {
+  body {
+    -webkit-tap-highlight-color: transparent;
+    -webkit-touch-callout: none;
+    overscroll-behavior-y: none;
+  }
+}
+
+@media (max-width: 640px) {
+
+  /* Sticky Header kompakter */
+  .sticky.top-0 .container {
+    padding-top: calc(0.5rem + var(--sat)) !important;
+    padding-bottom: 0.5rem !important;
+  }
+
+  .sticky.top-0 .text-2xl {
+    font-size: 1.1rem !important;
+  }
+
+  /* Category Nav kompakter */
+  .sticky.top-\[73px\] {
+    top: 60px !important;
+  }
+  .sticky.top-\[73px\] .container {
+    padding-top: 0.5rem !important;
+    padding-bottom: 0.5rem !important;
+  }
+
+  /* Product Cards: kompaktere Darstellung */
+  .glossy-card .p-6 {
+    padding: 0.875rem !important;
+  }
+  .glossy-card .text-2xl {
+    font-size: 1.1rem !important;
+  }
+  .glossy-card .text-3xl {
+    font-size: 1.5rem !important;
+  }
+  .glossy-card .aspect-\[4\/3\] {
+    aspect-ratio: 16/9 !important;
+  }
+
+  /* Container padding */
+  .container {
+    padding-left: 0.75rem !important;
+    padding-right: 0.75rem !important;
+  }
+
+  /* Main content weniger Top-Padding */
+  main.container {
+    padding-top: 1rem !important;
+  }
+
+  /* Product Grid: 2 Spalten auf Mobile für kompaktere Ansicht */
+  .grid.grid-cols-1 {
+    grid-template-columns: repeat(2, 1fr) !important;
+    gap: 0.75rem !important;
+  }
+
+  /* Footer kompakter */
+  footer .container {
+    padding-top: 2rem !important;
+    padding-bottom: calc(2rem + var(--sab)) !important;
+  }
+  footer .grid {
+    gap: 1.5rem !important;
+  }
+
+  /* Dialoge: Vollbild auf Mobile */
+  [role="dialog"] > div {
+    max-height: 95vh !important;
+    margin: 0.5rem !important;
+    border-radius: 1.25rem !important;
+  }
+
+  /* Warenkorb Button im Header */
+  .sticky.top-0 button {
+    padding: 0.5rem 0.75rem !important;
+  }
+
+  /* CTA Buttons im Hero */
+  .flex-wrap.justify-center a {
+    padding: 0.875rem 1.5rem !important;
+    font-size: 0.9rem !important;
+  }
+}
+
+/* Sehr kleine Screens (iPhone SE etc.) */
+@media (max-width: 375px) {
+  .grid.grid-cols-2 {
+    grid-template-columns: 1fr !important;
+  }
+}
+
 /* Custom scrollbar */
 ::-webkit-scrollbar {
   width: 12px;
@@ -284,4 +579,51 @@
 
 ::-webkit-scrollbar-thumb:hover {
   background: linear-gradient(180deg, oklch(0.523 0.214 165) 0%, oklch(0.423 0.214 165) 100%);
+}
+
+/* ─────────────────────────────────────────────────────────────────
+   Bon-Beleg (OrderReceipt) — Screen-Vorschau + 80mm Thermo-Print
+   ───────────────────────────────────────────────────────────────── */
+.receipt {
+  width: 80mm;
+  margin: 0 auto;
+  padding: 4mm 3mm;
+  background: #fff;
+  color: #000;
+  font-family: 'Courier New', 'Menlo', monospace;
+  font-size: 11pt;
+  line-height: 1.35;
+}
+.receipt-header { text-align: center; margin-bottom: 2mm; }
+.receipt-shop-name { font-weight: 700; font-size: 13pt; letter-spacing: 0.5px; }
+.receipt-shop-line { font-size: 10pt; }
+.receipt-divider { border: 0; border-top: 1px dashed #000; margin: 2mm 0; }
+.receipt-meta { text-align: center; margin: 1mm 0 2mm; }
+.receipt-order-no { font-weight: 700; font-size: 12pt; }
+.receipt-meta-line { font-size: 10pt; }
+.receipt-block { margin: 2mm 0; }
+.receipt-block-title { font-weight: 700; font-size: 9pt; letter-spacing: 1px; margin-bottom: 0.5mm; }
+.receipt-notes { font-style: italic; margin-top: 0.5mm; }
+.receipt-items { list-style: none; padding: 0; margin: 0; }
+.receipt-item { margin-bottom: 1.5mm; }
+.receipt-item-line { display: flex; justify-content: space-between; gap: 4mm; font-weight: 600; }
+.receipt-item-name { flex: 1; }
+.receipt-item-price { white-space: nowrap; }
+.receipt-item-sub { padding-left: 4mm; font-size: 10pt; }
+.receipt-total-row {
+  display: flex; justify-content: space-between;
+  font-weight: 700; font-size: 13pt; margin-top: 1mm;
+}
+.receipt-payment { font-size: 10pt; margin-top: 0.5mm; }
+.receipt-qr { text-align: center; margin: 2mm 0; }
+.receipt-qr-img { width: 38mm; height: 38mm; }
+.receipt-qr-hint { font-size: 9pt; }
+.receipt-footer { text-align: center; font-size: 10pt; margin-top: 2mm; }
+
+@media print {
+  @page { size: 80mm auto; margin: 0; }
+  html, body { background: #fff !important; margin: 0; padding: 0; }
+  body * { visibility: hidden !important; }
+  .receipt, .receipt * { visibility: visible !important; }
+  .receipt { position: absolute; left: 0; top: 0; width: 80mm; }
 }
