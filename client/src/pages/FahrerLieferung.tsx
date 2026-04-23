@@ -4,7 +4,7 @@ import { supabase, type Order } from '@/lib/supabase';
 import type { OrderItemRow } from '@/hooks/useOrders';
 import { Button } from '@/components/ui/button';
 import { FahrerShell } from '@/components/fahrer/FahrerShell';
-import { CheckCircle2, MapPin, Phone, Loader2, AlertTriangle } from 'lucide-react';
+import { CheckCircle2, Phone, Loader2, AlertTriangle, Navigation } from 'lucide-react';
 
 const SHOP_ADDRESS = 'Inselgasse 3, 75365 Calw, Germany';
 
@@ -60,16 +60,6 @@ export default function FahrerLieferung() {
     setTimeout(() => navigate('/fahrer'), 800);
   }
 
-  function openMaps() {
-    if (!order) return;
-    const dest = encodeURIComponent(
-      `${order.deliveryStreet} ${order.deliveryHouseNumber}, ${order.deliveryPostalCode} ${order.deliveryCity}`
-    );
-    const origin = encodeURIComponent(SHOP_ADDRESS);
-    const url = `https://www.google.com/maps/dir/?api=1&origin=${origin}&destination=${dest}&travelmode=driving`;
-    window.open(url, '_blank');
-  }
-
   function callCustomer() {
     if (!order) return;
     window.location.href = `tel:${order.customerPhone}`;
@@ -97,6 +87,13 @@ export default function FahrerLieferung() {
   }
 
   const isDelivered = order.status === 'delivered';
+
+  // Maps-URLs — beide Plattformen, robust ohne window.location-Fummelei
+  const dest = `${order.deliveryStreet} ${order.deliveryHouseNumber}, ${order.deliveryPostalCode} ${order.deliveryCity}`;
+  const destEnc = encodeURIComponent(dest);
+  const startEnc = encodeURIComponent(SHOP_ADDRESS);
+  const appleMapsUrl = `maps://?saddr=${startEnc}&daddr=${destEnc}&dirflg=d`;
+  const googleMapsUrl = `https://www.google.com/maps/dir/?api=1&origin=${startEnc}&destination=${destEnc}&travelmode=driving`;
 
   return (
     <FahrerShell>
@@ -187,18 +184,39 @@ export default function FahrerLieferung() {
         className="fixed bottom-0 left-0 right-0 bg-neutral-900/95 backdrop-blur border-t border-white/10 p-3 space-y-2"
         style={{ paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 12px)' }}
       >
-        <Button
-          onClick={openMaps}
-          className="w-full h-14 text-base bg-blue-500 hover:bg-blue-600 active:bg-blue-700 text-white shadow-lg gap-2"
-          disabled={isDelivered}
-        >
-          <MapPin className="w-5 h-5" />
-          Navigation starten
-        </Button>
+        {/* Zwei Maps-Buttons nebeneinander — Fahrer wählt. <a href> statt JS damit iOS native öffnet. */}
+        <div className="grid grid-cols-2 gap-2">
+          <a
+            href={appleMapsUrl}
+            aria-label="Apple Maps öffnen"
+            className={`h-14 rounded-md flex items-center justify-center gap-2 text-base font-medium shadow-lg transition active:scale-[0.98] ${
+              isDelivered
+                ? 'bg-neutral-700/50 text-white/40 pointer-events-none'
+                : 'bg-blue-500 hover:bg-blue-600 active:bg-blue-700 text-white'
+            }`}
+          >
+            <Navigation className="w-5 h-5" />
+            Apple Maps
+          </a>
+          <a
+            href={googleMapsUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label="Google Maps öffnen"
+            className={`h-14 rounded-md flex items-center justify-center gap-2 text-base font-medium shadow-lg transition active:scale-[0.98] ${
+              isDelivered
+                ? 'bg-neutral-700/50 text-white/40 pointer-events-none'
+                : 'bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white'
+            }`}
+          >
+            <Navigation className="w-5 h-5" />
+            Google Maps
+          </a>
+        </div>
         <Button
           onClick={markDelivered}
           disabled={isDelivered || delivering}
-          className="w-full h-14 text-base bg-emerald-500 hover:bg-emerald-600 active:bg-emerald-700 text-white shadow-lg gap-2 disabled:bg-emerald-700/50"
+          className="w-full h-14 text-base bg-amber-500 hover:bg-amber-600 active:bg-amber-700 text-white shadow-lg gap-2 disabled:bg-amber-700/50"
         >
           {delivering ? <Loader2 className="w-5 h-5 animate-spin" /> : <CheckCircle2 className="w-5 h-5" />}
           {isDelivered ? 'Geliefert ✓' : 'Geliefert + Bezahlt'}
