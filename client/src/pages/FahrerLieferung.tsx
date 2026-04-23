@@ -88,11 +88,12 @@ export default function FahrerLieferung() {
 
   const isDelivered = order.status === 'delivered';
 
-  // Maps-URLs — beide Plattformen, robust ohne window.location-Fummelei
+  // Maps-URLs als Universal-Links (HTTPS) — funktionieren von HTTPS-Seiten zuverlässig
+  // und triggern auf iOS/Android die native Maps-App falls installiert.
   const dest = `${order.deliveryStreet} ${order.deliveryHouseNumber}, ${order.deliveryPostalCode} ${order.deliveryCity}`;
   const destEnc = encodeURIComponent(dest);
   const startEnc = encodeURIComponent(SHOP_ADDRESS);
-  const appleMapsUrl = `maps://?saddr=${startEnc}&daddr=${destEnc}&dirflg=d`;
+  const appleMapsUrl = `https://maps.apple.com/?saddr=${startEnc}&daddr=${destEnc}&dirflg=d`;
   const googleMapsUrl = `https://www.google.com/maps/dir/?api=1&origin=${startEnc}&destination=${destEnc}&travelmode=driving`;
 
   return (
@@ -184,16 +185,15 @@ export default function FahrerLieferung() {
         className="fixed bottom-0 left-0 right-0 bg-neutral-900/95 backdrop-blur border-t border-white/10 p-3 space-y-2"
         style={{ paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 12px)' }}
       >
-        {/* Zwei Maps-Buttons nebeneinander — Fahrer wählt. <a href> statt JS damit iOS native öffnet. */}
+        {/* Maps-Buttons IMMER aktiv — Navigation ist Info-Aktion, nicht Status-Change.
+            Fahrer könnte z.B. nach Lieferung zurück zur Adresse müssen (Vergessenes). */}
         <div className="grid grid-cols-2 gap-2">
           <a
             href={appleMapsUrl}
+            target="_blank"
+            rel="noopener noreferrer"
             aria-label="Apple Maps öffnen"
-            className={`h-14 rounded-md flex items-center justify-center gap-2 text-base font-medium shadow-lg transition active:scale-[0.98] ${
-              isDelivered
-                ? 'bg-neutral-700/50 text-white/40 pointer-events-none'
-                : 'bg-blue-500 hover:bg-blue-600 active:bg-blue-700 text-white'
-            }`}
+            className="h-14 rounded-md flex items-center justify-center gap-2 text-base font-medium shadow-lg transition active:scale-[0.98] bg-blue-500 hover:bg-blue-600 active:bg-blue-700 text-white"
           >
             <Navigation className="w-5 h-5" />
             Apple Maps
@@ -203,11 +203,7 @@ export default function FahrerLieferung() {
             target="_blank"
             rel="noopener noreferrer"
             aria-label="Google Maps öffnen"
-            className={`h-14 rounded-md flex items-center justify-center gap-2 text-base font-medium shadow-lg transition active:scale-[0.98] ${
-              isDelivered
-                ? 'bg-neutral-700/50 text-white/40 pointer-events-none'
-                : 'bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white'
-            }`}
+            className="h-14 rounded-md flex items-center justify-center gap-2 text-base font-medium shadow-lg transition active:scale-[0.98] bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white"
           >
             <Navigation className="w-5 h-5" />
             Google Maps
