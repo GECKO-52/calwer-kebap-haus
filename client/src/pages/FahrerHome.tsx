@@ -1,7 +1,7 @@
 import { Link } from 'wouter';
 import { useOrders, useRealtimeOrders } from '@/hooks/useOrders';
 import { FahrerShell } from '@/components/fahrer/FahrerShell';
-import { Bike, ChevronRight, MapPin, Loader2, Sparkles } from 'lucide-react';
+import { Bike, ChevronRight, MapPin, Loader2, Sparkles, QrCode } from 'lucide-react';
 
 const ACTIVE = new Set(['preparing', 'delivering']);
 
@@ -21,6 +21,15 @@ export default function FahrerHome() {
   return (
     <FahrerShell>
       <div className="px-4 py-4 max-w-md mx-auto space-y-5">
+        {/* Großer Scan-Button — Hauptaktion */}
+        <Link
+          href="/fahrer/scan"
+          className="flex items-center justify-center gap-3 w-full h-16 rounded-2xl bg-emerald-500 hover:bg-emerald-600 active:bg-emerald-700 text-white text-lg font-semibold shadow-lg shadow-emerald-500/30 transition active:scale-[0.99]"
+        >
+          <QrCode className="w-6 h-6" />
+          QR-Code scannen
+        </Link>
+
         {/* Heute-Statistik */}
         <section className="rounded-2xl bg-emerald-500/10 border border-emerald-400/30 p-4 flex items-center justify-between">
           <div>

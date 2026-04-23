@@ -13,6 +13,7 @@ import PrintOrder from "./pages/PrintOrder";
 import ScanRedirect from "./pages/ScanRedirect";
 import FahrerHome from "./pages/FahrerHome";
 import FahrerLieferung from "./pages/FahrerLieferung";
+import FahrerScan from "./pages/FahrerScan";
 import Impressum from "./pages/Impressum";
 import Datenschutz from "./pages/Datenschutz";
 import AGB from "./pages/AGB";
@@ -29,6 +30,7 @@ function Router() {
       <Route path={"/print/order/:id"} component={PrintOrder} />
       <Route path={"/scan/:id"} component={ScanRedirect} />
       <Route path={"/fahrer"} component={FahrerHome} />
+      <Route path={"/fahrer/scan"} component={FahrerScan} />
       <Route path={"/fahrer/lieferung/:id"} component={FahrerLieferung} />
       <Route path={"/impressum"} component={Impressum} />
       <Route path={"/datenschutz"} component={Datenschutz} />
