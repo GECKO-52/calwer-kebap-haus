@@ -10,7 +10,9 @@ import Menu from "./pages/Menu";
 import Checkout from "./pages/Checkout";
 import AdminShell from "./pages/admin/Shell";
 import PrintOrder from "./pages/PrintOrder";
-import DriverScan from "./pages/DriverScan";
+import ScanRedirect from "./pages/ScanRedirect";
+import FahrerHome from "./pages/FahrerHome";
+import FahrerLieferung from "./pages/FahrerLieferung";
 import Impressum from "./pages/Impressum";
 import Datenschutz from "./pages/Datenschutz";
 import AGB from "./pages/AGB";
@@ -25,7 +27,9 @@ function Router() {
       <Route path={"/admin"} component={AdminShell} />
       <Route path={"/admin/:rest*"} component={AdminShell} />
       <Route path={"/print/order/:id"} component={PrintOrder} />
-      <Route path={"/scan/:id"} component={DriverScan} />
+      <Route path={"/scan/:id"} component={ScanRedirect} />
+      <Route path={"/fahrer"} component={FahrerHome} />
+      <Route path={"/fahrer/lieferung/:id"} component={FahrerLieferung} />
       <Route path={"/impressum"} component={Impressum} />
       <Route path={"/datenschutz"} component={Datenschutz} />
       <Route path={"/agb"} component={AGB} />
