@@ -76,7 +76,10 @@ const logger = pino({
 });
 
 import { checkRequiredEnv } from "./env-check";
-import { printKitchenTicket } from "./printer";
+import { buildTicket } from "../print/ticket";
+import { createPrintQueue } from "../print/queue";
+import { startDirectPrinting } from "../print/dispatcher";
+import { registerPrintRoutes } from "../print/routes";
 checkRequiredEnv();
 
 function isPortAvailable(port: number): Promise<boolean> {
@@ -275,6 +278,18 @@ async function startServer() {
     res.json(await checkDelivery(parsed.data, settingsStore.get().settings.maxRouteKm));
   });
 
+  // Küchendruck: dauerhafte Warteschlange; direkt per TCP (PRINTER_IP) oder Abholung durch Druck-Agent (PRINTER_API_TOKEN)
+  const printQueue = createPrintQueue();
+  const printMode = () => (process.env.PRINTER_IP ? 'direct' : process.env.PRINTER_API_TOKEN ? 'agent' : 'off');
+  const directPrinter = process.env.PRINTER_IP
+    ? startDirectPrinting(printQueue, {
+        ip: process.env.PRINTER_IP,
+        port: Number(process.env.PRINTER_PORT ?? 9100),
+        log: (msg, meta) => logger.info(meta ?? {}, msg),
+      })
+    : null;
+  registerPrintRoutes(app, printQueue, staffOptsFromEnv(), printMode);
+
   // Idempotenz: gleicher Schlüssel innerhalb 24 h → gleiche Antwort, keine Doppelbestellung
   const idempotency = new Map<string, { at: number; body: unknown }>();
   const IDEMPOTENCY_TTL_MS = 24 * 60 * 60 * 1000;
@@ -322,6 +337,7 @@ async function startServer() {
         logger.warn({ code: checked.code, details: checked.details }, "Order rejected by server validation");
         return res.status(checked.status).json({ error: checked.message, code: checked.code, details: checked.details });
       }
+      let distanceNote: string | undefined;
       if (parsedInput.data.orderType === 'delivery') {
         const d = parsedInput.data;
         const area = await checkDelivery(
@@ -336,6 +352,9 @@ async function startServer() {
           });
         }
         if (!area.verified) logger.info({ reason: area.reason }, "Lieferentfernung ungeprüft – Bestellung angenommen");
+        distanceNote = area.verified && area.routeKm !== null
+          ? `${String(area.routeKm).replace('.', ',')} km`
+          : 'UNGEPRÜFT – Adresse checken';
       }
 
       const input: CreateOrderInput = {
@@ -352,30 +371,33 @@ async function startServer() {
       const result = createOrder(input, { test: !sideEffects });
 
       if (sideEffects) {
-      const notification = buildNotificationMessage(input, result.orderNumber);
-      notifyOwner(notification).catch(err =>
-        logger.warn({ err }, "Order notification failed (non-blocking)")
-      );
-
-      printKitchenTicket({
-        orderNumber: result.orderNumber,
-        orderType: input.orderType ?? "delivery",
-        customerName: input.customerName,
-        customerPhone: input.customerPhone,
-        deliveryStreet: input.deliveryStreet,
-        deliveryHouseNumber: input.deliveryHouseNumber,
-        deliveryPostalCode: input.deliveryPostalCode,
-        deliveryCity: input.deliveryCity,
-        paymentMethod: input.paymentMethod,
-        totalAmount: input.totalAmount,
-        items: input.items.map(item => ({
-          quantity: item.quantity,
-          productName: item.productName || `Produkt #${item.productId}`,
-          variant: item.variant ?? undefined,
-          extras: item.extras ?? undefined,
-        })),
-        notes: input.deliveryNotes,
-      });
+        const notification = buildNotificationMessage(input, result.orderNumber);
+        notifyOwner(notification).catch(err =>
+          logger.warn({ err }, "Order notification failed (non-blocking)")
+        );
+        // Bon in die dauerhafte Druck-Warteschlange – wird gedruckt, sobald ein Drucker erreichbar ist
+        if (printMode() !== 'off') {
+          printQueue.enqueue(result.orderNumber, buildTicket({
+            orderNumber: result.orderNumber,
+            createdAt: new Date().toISOString(),
+            orderType: parsedInput.data.orderType,
+            customerName: input.customerName,
+            customerPhone: input.customerPhone,
+            deliveryStreet: input.deliveryStreet,
+            deliveryHouseNumber: input.deliveryHouseNumber,
+            deliveryFloor: input.deliveryFloor,
+            deliveryPostalCode: input.deliveryPostalCode,
+            deliveryCity: input.deliveryCity,
+            deliveryNotes: input.deliveryNotes,
+            paymentMethod: input.paymentMethod,
+            subtotal: checked.subtotal,
+            deliveryFee: checked.deliveryFee,
+            total: checked.total,
+            distanceNote,
+            items: checked.lines,
+          }, Number(process.env.PRINTER_COLUMNS ?? 48)));
+          void directPrinter?.tick();
+        }
       } else {
         logger.info({ orderNumber: result.orderNumber }, "Testbestellung – Seiteneffekte aus (ORDER_SIDE_EFFECTS=off)");
       }

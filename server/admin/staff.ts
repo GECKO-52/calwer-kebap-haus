@@ -11,11 +11,12 @@ import { timingSafeEqual } from 'crypto';
  * anmelden. Ist gar kein Token konfiguriert, antworten geschützte Routen mit 503
  * statt offen zu sein.
  */
-export type StaffRole = 'admin' | 'driver';
+export type StaffRole = 'admin' | 'driver' | 'printer';
 
 export interface StaffAuthOptions {
   adminToken?: string;
   driverToken?: string;
+  printerToken?: string;
 }
 
 function safeEqual(provided: string, expected: string): boolean {
@@ -27,22 +28,27 @@ function safeEqual(provided: string, expected: string): boolean {
 }
 
 export function resolveStaffRole(
-  headers: { admin?: string; driver?: string },
+  headers: { admin?: string; driver?: string; printer?: string },
   opts: StaffAuthOptions,
 ): StaffRole | null {
   if (headers.admin && safeEqual(headers.admin, opts.adminToken ?? '')) return 'admin';
   if (headers.driver && safeEqual(headers.driver, opts.driverToken ?? '')) return 'driver';
+  if (headers.printer && safeEqual(headers.printer, opts.printerToken ?? '')) return 'printer';
   return null;
 }
 
 export function requireRole(allowed: StaffRole[], opts: StaffAuthOptions): RequestHandler {
   return (req, res, next) => {
-    if (!opts.adminToken && !opts.driverToken) {
+    if (!opts.adminToken && !opts.driverToken && !opts.printerToken) {
       res.status(503).json({ error: 'Personal-Zugang nicht konfiguriert' });
       return;
     }
     const role = resolveStaffRole(
-      { admin: req.header('X-Admin-Token') ?? '', driver: req.header('X-Driver-Token') ?? '' },
+      {
+        admin: req.header('X-Admin-Token') ?? '',
+        driver: req.header('X-Driver-Token') ?? '',
+        printer: req.header('X-Printer-Token') ?? '',
+      },
       opts,
     );
     if (!role || !allowed.includes(role)) {
@@ -58,6 +64,7 @@ export function staffOptsFromEnv(): StaffAuthOptions {
   return {
     adminToken: process.env.ADMIN_API_TOKEN ?? '',
     driverToken: process.env.DRIVER_API_TOKEN ?? '',
+    printerToken: process.env.PRINTER_API_TOKEN ?? '',
   };
 }
 
