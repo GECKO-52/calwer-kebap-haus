@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { isOpenAt, type ShopSettings } from './settings';
+import { computeDeliveryFee, isOpenAt, type ShopSettings } from './settings';
 
 /**
  * Serverseitige Bestellprüfung – der Server glaubt dem Browser keine Summen.
@@ -188,8 +188,7 @@ export function validateOrder(
         minOrderCents: settings.minOrderCents, subtotal,
       });
     }
-    const free = settings.freeDeliveryThresholdCents > 0 && subtotal >= settings.freeDeliveryThresholdCents;
-    deliveryFee = free ? 0 : settings.deliveryFeeCents;
+    deliveryFee = computeDeliveryFee(settings, subtotal);
   }
   return { ok: true, lines, subtotal, deliveryFee, total: subtotal + deliveryFee };
 }

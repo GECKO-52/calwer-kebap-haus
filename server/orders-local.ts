@@ -114,13 +114,17 @@ export type CreateOrderInput = {
   deliveryFee?: number;
 };
 
-export function createOrder(input: CreateOrderInput): { orderId: number; orderNumber: string } {
+export function createOrder(
+  input: CreateOrderInput,
+  opts: { test?: boolean } = {},
+): { orderId: number; orderNumber: string } {
   const orders = readOrders();
   const items = readItems();
   const now = new Date().toISOString();
 
   const orderId = (orders.reduce((max, o) => Math.max(max, o.id), 0)) + 1;
-  const orderNumber = `ORD-${orderId}`;
+  // Testbestellungen sind am Präfix erkennbar und im Admin standardmäßig ausgeblendet.
+  const orderNumber = `${opts.test ? 'TEST-' : ''}ORD-${orderId}`;
   const fee = input.deliveryFee ?? BUSINESS.DELIVERY_FEE_CENTS;
 
   const newOrder: LocalOrder = {

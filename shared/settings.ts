@@ -132,3 +132,15 @@ export function toPublicConfig(s: ShopSettings, version: string, now = new Date(
     generatedAt: now.toISOString(),
   };
 }
+
+/**
+ * Liefergebühr – EINE Implementierung für Server und Client.
+ * freeDeliveryThresholdCents = 0 bedeutet: nie gratis.
+ */
+export function computeDeliveryFee(
+  cfg: Pick<ShopSettings, 'deliveryFeeCents' | 'freeDeliveryThresholdCents'>,
+  subtotalCents: number,
+): number {
+  const free = cfg.freeDeliveryThresholdCents > 0 && subtotalCents >= cfg.freeDeliveryThresholdCents;
+  return free ? 0 : cfg.deliveryFeeCents;
+}
