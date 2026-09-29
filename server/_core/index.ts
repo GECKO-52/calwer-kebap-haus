@@ -41,6 +41,7 @@ import { createQrStoreFromEnv, registerQrRoutes } from "../qr";
 import { mountAdmin } from "../admin";
 import { requireStaffFromEnv, requireAdminRoleFromEnv, resolveStaffRole, staffOptsFromEnv } from "../admin/staff";
 import { registerSettingsRoutes } from "../settings.route";
+import { OrderInputSchema, ORDER_ERROR, validateOrder } from "../../shared/order-validation";
 import { createFileSettingsStore } from "../settings-store";
 import { mountMenu } from "../menu";
 import { mountVoice } from "../voice";
@@ -230,27 +231,36 @@ async function startServer() {
     }
   });
 
-  app.get("/api/products", async (_req, res) => {
+  // Eine Quelle für Produkte – Menü-Anzeige UND Preisprüfung lesen dasselbe.
+  async function loadProducts(): Promise<any[]> {
     try {
       const db = await getDb();
-      if (!db) return res.json(LOCAL_PRODUCTS);
+      if (!db) return LOCAL_PRODUCTS;
       const data = await db.select().from(products);
-      if (data.length === 0) return res.json(LOCAL_PRODUCTS);
-      const parsed = data.map(p => ({
+      if (data.length === 0) return LOCAL_PRODUCTS;
+      return data.map(p => ({
         ...p,
         variants: p.variants
           ? (typeof p.variants === 'string' ? JSON.parse(p.variants as string) : p.variants)
           : null
       }));
-      res.json(parsed);
     } catch (error) {
       logger.error({ err: error }, "Error fetching products");
-      res.json(LOCAL_PRODUCTS);
+      return LOCAL_PRODUCTS;
     }
+  }
+
+  app.get("/api/products", async (_req, res) => {
+    res.json(await loadProducts());
   });
   
   // ── Lokale Order-API (SQLite-Fallback wenn Supabase nicht verfügbar) ──────
-  registerSettingsRoutes(app, createFileSettingsStore(), staffOptsFromEnv());
+  const settingsStore = createFileSettingsStore();
+  registerSettingsRoutes(app, settingsStore, staffOptsFromEnv());
+
+  // Idempotenz: gleicher Schlüssel innerhalb 24 h → gleiche Antwort, keine Doppelbestellung
+  const idempotency = new Map<string, { at: number; body: unknown }>();
+  const IDEMPOTENCY_TTL_MS = 24 * 60 * 60 * 1000;
 
   app.get("/api/staff/session", requireStaffFromEnv(), (_req, res) => {
     res.json({ role: res.locals.staffRole });
@@ -267,10 +277,41 @@ async function startServer() {
 
   app.post("/api/orders", async (req, res) => {
     try {
-      const input = req.body as CreateOrderInput;
-      if (!input.customerName || !input.customerPhone || !input.items?.length) {
-        return res.status(400).json({ error: 'Pflichtfelder fehlen' });
+      const parsedInput = OrderInputSchema.safeParse(req.body);
+      if (!parsedInput.success) {
+        return res.status(400).json({
+          error: 'Bitte Eingaben prüfen',
+          code: ORDER_ERROR.INVALID_INPUT,
+          issues: parsedInput.error.issues.map(i => ({ path: i.path.join('.'), message: i.message })),
+        });
       }
+      const key = parsedInput.data.idempotencyKey;
+      if (key) {
+        const now = Date.now();
+        for (const [k, v] of Array.from(idempotency)) if (now - v.at > IDEMPOTENCY_TTL_MS) idempotency.delete(k);
+        const prev = idempotency.get(key);
+        if (prev) return res.status(200).json(prev.body);
+      }
+
+      const catalog = new Map((await loadProducts()).map((p: any) => [Number(p.id), {
+        id: Number(p.id), name: p.name, basePrice: Number(p.basePrice),
+        isAvailable: p.isAvailable !== false && p.isAvailable !== 0, variants: p.variants ?? null,
+      }]));
+      const checked = validateOrder(parsedInput.data, catalog, settingsStore.get().settings);
+      if (!checked.ok) {
+        logger.warn({ code: checked.code, details: checked.details }, "Order rejected by server validation");
+        return res.status(checked.status).json({ error: checked.message, code: checked.code, details: checked.details });
+      }
+
+      const input: CreateOrderInput = {
+        ...(parsedInput.data as unknown as CreateOrderInput),
+        items: checked.lines.map(l => ({
+          productId: l.productId, productName: l.productName, quantity: l.quantity,
+          priceAtOrder: l.unitPrice, variant: l.variant, extras: l.extras ?? undefined,
+        })),
+        totalAmount: checked.subtotal,   // vom Server berechnet
+        deliveryFee: checked.deliveryFee, // vom Server berechnet
+      };
       const result = createOrder(input);
 
       const notification = buildNotificationMessage(input, result.orderNumber);
@@ -298,7 +339,17 @@ async function startServer() {
         notes: input.deliveryNotes,
       });
 
-      res.json({ success: true, ...result });
+      const body = {
+        success: true,
+        ...result,
+        status: 'pending',
+        trackingPath: `/bestellung/${encodeURIComponent(result.orderNumber)}`,
+        subtotal: checked.subtotal,
+        deliveryFee: checked.deliveryFee,
+        total: checked.total,
+      };
+      if (key) idempotency.set(key, { at: Date.now(), body });
+      res.json(body);
     } catch (e) {
       logger.error({ err: e }, "Error creating order");
       res.status(500).json({ error: 'Bestellung konnte nicht gespeichert werden' });
