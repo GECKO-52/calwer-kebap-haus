@@ -15,7 +15,9 @@ import {
   UtensilsCrossed,
   Mic,
   Tag,
+  SlidersHorizontal,
 } from 'lucide-react';
+import { Settings } from './Settings';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { useAdminToken } from '@/hooks/admin/useAdminToken';
@@ -41,6 +43,7 @@ const NAV: NavItem[] = [
   { path: '/admin', label: 'Übersicht', icon: LayoutDashboard, component: Overview },
   { path: '/admin/orders', label: 'Bestellungen', icon: ShoppingBag, component: Orders, accent: 'text-orange-400' },
   { path: '/admin/menu', label: 'Menü-Editor', icon: UtensilsCrossed, component: MenuEditor, accent: 'text-yellow-400' },
+  { path: '/admin/einstellungen', label: 'Preise & Lieferung', icon: SlidersHorizontal, component: Settings, accent: 'text-amber-300' },
   { path: '/admin/qr', label: 'QR-Codes', icon: QrCode, component: Qr, accent: 'text-emerald-400' },
   { path: '/admin/deals', label: 'Sparmenü', icon: Tag, component: Deals, accent: 'text-amber-400' },
   { path: '/admin/voice', label: 'Voice-Agents', icon: Mic, component: Voice, accent: 'text-purple-400' },

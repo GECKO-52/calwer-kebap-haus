@@ -5,7 +5,7 @@ import type { SettingsStore } from './settings-store';
 import { requireRole, type StaffAuthOptions } from './admin/staff';
 
 /**
- * GET  /api/config/public   – öffentlich, für Checkout/Warenkorb (kurz cachebar)
+ * GET  /api/config/public   – öffentlich, für Checkout/Warenkorb (no-cache)
  * GET  /api/admin/settings  – Admin: aktuelle Einstellungen + Version
  * PUT  /api/admin/settings  – Admin: ersetzen; optimistische Sperre über If-Match
  */
@@ -14,7 +14,8 @@ export function registerSettingsRoutes(app: Express, store: SettingsStore, auth:
 
   app.get('/api/config/public', (_req, res) => {
     const { settings, version } = store.get();
-    res.set('Cache-Control', 'public, max-age=30');
+    // Immer frisch validieren: geänderte Preise/Öffnungszeiten sofort sichtbar.
+    res.set('Cache-Control', 'no-cache');
     res.json(toPublicConfig(settings, version));
   });
 
