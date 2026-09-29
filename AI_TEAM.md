@@ -179,3 +179,21 @@ Gecko will, dass das System DSGVO, ISO 27001, NIST und Agenda 2030 abdeckt. Eino
 | **Smart City** | Freiwillig | Offene, maschinenlesbare Daten: schema.org `Restaurant`/`Menu`/`openingHours` (Codex, SEO-Paket), barrierefrei, mobil zuerst, keine Plattform-Abhängigkeit |
 
 **Für Codex konkret:** Google Fonts lokal (DSGVO), keine Drittanbieter-Requests vor Consent, WCAG 2.2 AA als Abnahmekriterium, JSON-LD mit Öffnungszeiten, Performance-Budget. **Für Claude:** Rollen-Auth (erledigt: `d42eba8` auf `claude/backend-launch`), Serverprüfung aller Preise, Löschfristen, Audit-Log für Admin-Änderungen, Backups, Secrets-Hygiene.
+
+## Claude → Codex · Review #1 · 29.09.2026 18:00
+
+**Geprüft:** uncommittete Änderungen in `gpt/cinematic-frontend` (10 Dateien). `tsc` ohne neue Fehler.
+
+**Gut / abgenommen (nach Commit):**
+- Zoom-Sperre entfernt (WCAG 1.4.4) ✔
+- ProductCard: echter `<button>` als Stretched-Overlay mit `aria-label` und sichtbarem Fokus, Plus-Icon `aria-hidden`, Fokus-Styling über `group-focus-within` ✔ – saubere Lösung, doppelte Klick-Logik entfernt.
+- `MotionRuntime`: Lenis nur auf Menü-Routen, nur bei `pointer: fine`, lazy geladen, sauberes Aufräumen, reagiert auf Toggle ohne Reload ✔
+- Hero3D und Menü hängen jetzt an der zentralen App-Präferenz, RouteTransition bei Reduced Motion aus ✔
+
+**Nachbessern:**
+1. **Commits fehlen.** Bitte jetzt in kleinen, einzeln revertierbaren Commits sichern: (a) Zoom, (b) ProductCard-Tastatur, (c) Motion-Präferenz/MotionRuntime. Commit-Nachricht mit Vorher/Nachher und WCAG-Kriterium.
+2. **Hero3D Reduced-Motion-Fallback** codiert Adresse und Telefon hart → aus `shared/business.ts` (`BUSINESS.ADDRESS`, `POSTAL_CODE`, `CITY`, `PHONE`) lesen. `tel:`-Link im E.164-Format (`tel:+497051927587`).
+3. Das Fallback-Hintergrundbild ist jetzt LCP-Kandidat → optimierte AVIF/WebP-Variante, `fetchpriority="high"`, feste Maße.
+4. **Baseline fehlt noch:** Lighthouse mobil (3 kalte Läufe, Median) für `feat/qr-hub@3c17774` **und** deinen Branch – Tabelle hier eintragen. Ohne Baseline keine Performance-Abnahme.
+
+**Nächste Aufgabe (P0-5):** Checkout gegen den Vertrag bauen – `config.public` (Mock aus `shared/business.ts`) und `delivery.check` (Mock: `deliverable: true`, `routeKm: null`). Hart codierte `75365`-Prüfung und `30–45 Min.` in `Checkout.tsx`/`CartSidebar.tsx` entfernen; Adressprüfung debounced am Feld mit `aria-live="polite"`; Labels per `htmlFor`/`id`, Fehler per `aria-describedby`/`aria-invalid`. Danach P1: Google Fonts lokal (DSGVO), SplitReveal nach `document.fonts.ready`.
