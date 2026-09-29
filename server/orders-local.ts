@@ -29,6 +29,8 @@ export type LocalOrder = {
   total: number;
   paymentMethod: string;
   paymentStatus: string;
+  /** Herkunft: Website oder Telefon-Agent */
+  source?: 'web' | 'phone';
   createdAt: string;
   updatedAt: string;
 };
@@ -112,6 +114,7 @@ export type CreateOrderInput = {
   }[];
   totalAmount: number;
   deliveryFee?: number;
+  source?: 'web' | 'phone';
 };
 
 export function createOrder(
@@ -146,6 +149,7 @@ export function createOrder(
     total: input.totalAmount + fee,
     paymentMethod: input.paymentMethod,
     paymentStatus: 'pending',
+    source: input.source ?? 'web',
     createdAt: now,
     updatedAt: now,
   };
