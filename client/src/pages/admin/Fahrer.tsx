@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { staffFetch } from '@/lib/staffFetch';
 import { useOrders, useUpdateOrderStatus } from '@/hooks/useOrders';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -104,7 +105,7 @@ export function Fahrer() {
   // GPS-Positionen alle 8 Sekunden pollen
   useEffect(() => {
     const fetchPositions = () => {
-      fetch('/api/fahrer/locations')
+      staffFetch('/api/fahrer/locations')
         .then(r => r.json())
         .then(setDriverPositions)
         .catch(() => {});

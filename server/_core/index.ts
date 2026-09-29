@@ -39,6 +39,7 @@ import {
 } from "../orders-local";
 import { createQrStoreFromEnv, registerQrRoutes } from "../qr";
 import { mountAdmin } from "../admin";
+import { requireStaffFromEnv, requireAdminRoleFromEnv, resolveStaffRole, staffOptsFromEnv } from "../admin/staff";
 import { mountMenu } from "../menu";
 import { mountVoice } from "../voice";
 import { notifyOwner } from "./notification";
@@ -247,7 +248,11 @@ async function startServer() {
   });
   
   // ── Lokale Order-API (SQLite-Fallback wenn Supabase nicht verfügbar) ──────
-  app.get("/api/orders", (_req, res) => {
+  app.get("/api/staff/session", requireStaffFromEnv(), (_req, res) => {
+    res.json({ role: res.locals.staffRole });
+  });
+
+  app.get("/api/orders", requireStaffFromEnv(), (_req, res) => {
     try {
       res.json(getAllOrders());
     } catch (e) {
@@ -299,6 +304,14 @@ async function startServer() {
   app.get("/api/orders/track/:ref", (req, res) => {
     try {
       const ref = req.params.ref;
+      // Numerische IDs (Druckseite) nur für Personal – sonst durchzählbar (DSGVO).
+      if (/^\d+$/.test(ref)) {
+        const role = resolveStaffRole(
+          { admin: req.header("X-Admin-Token") ?? "", driver: req.header("X-Driver-Token") ?? "" },
+          staffOptsFromEnv(),
+        );
+        if (!role) return res.status(404).json({ error: 'Bestellung nicht gefunden' });
+      }
       // Accept both numeric ID (from print page) and orderNumber (ORD-X)
       const order = /^\d+$/.test(ref)
         ? getOrderById(Number(ref))
@@ -312,7 +325,7 @@ async function startServer() {
     }
   });
 
-  app.get("/api/orders/items", (req, res) => {
+  app.get("/api/orders/items", requireStaffFromEnv(), (req, res) => {
     try {
       const ids = String(req.query.orderIds ?? '').split(',').map(Number).filter(Boolean);
       res.json(getOrderItems(ids));
@@ -322,7 +335,7 @@ async function startServer() {
     }
   });
 
-  app.patch("/api/orders/:id/status", (req, res) => {
+  app.patch("/api/orders/:id/status", requireStaffFromEnv(), (req, res) => {
     try {
       const id = parseInt(req.params.id);
       const { status } = req.body;
@@ -633,11 +646,11 @@ async function startServer() {
     res.json(active);
   });
 
-  app.get("/api/admin/deals", (_req, res) => {
+  app.get("/api/admin/deals", requireAdminRoleFromEnv(), (_req, res) => {
     res.json(localDealsGetAll());
   });
 
-  app.post("/api/admin/deals", (req, res) => {
+  app.post("/api/admin/deals", requireAdminRoleFromEnv(), (req, res) => {
     const body = req.body;
     if (!body.id || !body.title || !body.discountType) {
       return res.status(400).json({ error: 'id, title und discountType sind Pflichtfelder' });
@@ -646,13 +659,13 @@ async function startServer() {
     res.status(201).json(deal);
   });
 
-  app.patch("/api/admin/deals/:id", (req, res) => {
+  app.patch("/api/admin/deals/:id", requireAdminRoleFromEnv(), (req, res) => {
     const updated = localDealsUpdate(req.params.id, req.body);
     if (!updated) return res.status(404).json({ error: 'Deal nicht gefunden' });
     res.json(updated);
   });
 
-  app.delete("/api/admin/deals/:id", (req, res) => {
+  app.delete("/api/admin/deals/:id", requireAdminRoleFromEnv(), (req, res) => {
     const deleted = localDealsDelete(req.params.id);
     if (!deleted) return res.status(404).json({ error: 'Deal nicht gefunden' });
     res.status(204).send();
@@ -671,7 +684,7 @@ async function startServer() {
   };
   const driverPositions = new Map<number, DriverPos>();
 
-  app.post("/api/fahrer/location", (req, res) => {
+  app.post("/api/fahrer/location", requireStaffFromEnv(), (req, res) => {
     const { orderId, orderNumber, lat, lng, customerName, deliveryAddress } = req.body;
     if (!orderId || lat == null || lng == null) {
       return res.status(400).json({ error: "orderId, lat, lng required" });
@@ -688,7 +701,7 @@ async function startServer() {
     res.json({ ok: true });
   });
 
-  app.get("/api/fahrer/locations", (_req, res) => {
+  app.get("/api/fahrer/locations", requireAdminRoleFromEnv(), (_req, res) => {
     const now = Date.now();
     const active: (DriverPos & { ageSeconds: number })[] = [];
     for (const pos of Array.from(driverPositions.values())) {

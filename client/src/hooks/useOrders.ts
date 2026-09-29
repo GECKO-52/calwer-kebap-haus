@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { staffFetch } from '@/lib/staffFetch';
 import { useEffect } from 'react';
 import { supabase, isSupabaseConfigured, Order } from '@/lib/supabase';
 import { getDeliveryFee } from '@shared/business';
@@ -171,7 +172,7 @@ export function useOrders() {
       }
       // Fallback: lokale SQLite-API
       try {
-        const res = await fetch('/api/orders');
+        const res = await staffFetch('/api/orders');
         if (res.ok) return res.json();
       } catch (_e) {}
       return [];
@@ -208,7 +209,7 @@ export function useOrderItems(orderIds: number[]) {
       }
       // Fallback: lokale API
       try {
-        const res = await fetch(`/api/orders/items?orderIds=${sortedIds.join(',')}`);
+        const res = await staffFetch(`/api/orders/items?orderIds=${sortedIds.join(',')}`);
         if (res.ok) {
           const rows: OrderItemRow[] = await res.json();
           const grouped: Record<number, OrderItemRow[]> = {};
@@ -272,7 +273,7 @@ export function useUpdateOrderStatus() {
         } catch (_e) {}
       }
       // Fallback: lokale API
-      const res = await fetch(`/api/orders/${orderId}/status`, {
+      const res = await staffFetch(`/api/orders/${orderId}/status`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ status }),

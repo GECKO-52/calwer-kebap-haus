@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactElement } from 'react';
+import { probeStaffToken } from '@/lib/staffFetch';
 import { Link, Route, Switch, useLocation } from 'wouter';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
@@ -55,10 +56,9 @@ function PinGate({ onUnlock }: { onUnlock: (pin: string) => void }) {
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     // probe the admin API with this pin — 401 = falsch, alles andere = korrekt
-    const res = await fetch('/api/admin/qr', {
-      headers: { 'X-Admin-Token': pin },
-    });
-    if (res.status !== 401) {
+    // Nur ein ausdrückliches OK mit Rolle "admin" entsperrt (fail-closed).
+    const role = await probeStaffToken('admin', pin).catch(() => null);
+    if (role === 'admin') {
       onUnlock(pin);
       setError(false);
     } else {
