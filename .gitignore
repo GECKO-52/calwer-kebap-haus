@@ -113,3 +113,6 @@ temp/
 .vitest-attachments/
 supabase/.temp/
 data/
+
+# Vitest-Browser Fehler-Screenshots
+**/__screenshots__/

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { DriverGate } from '@/components/fahrer/DriverGate';
 import { useLocation, useRoute } from 'wouter';
 import { supabase, type Order } from '@/lib/supabase';
 import type { OrderItemRow } from '@/hooks/useOrders';
@@ -8,7 +9,7 @@ import { CheckCircle2, Phone, Loader2, AlertTriangle, Navigation, MapPin } from 
 
 const SHOP_ADDRESS = 'Inselgasse 3, 75365 Calw, Germany';
 
-export default function FahrerLieferung() {
+function FahrerLieferungInner() {
   const [match, params] = useRoute('/fahrer/lieferung/:id');
   const [, navigate] = useLocation();
   const orderId = match ? Number(params!.id) : NaN;
@@ -268,5 +269,13 @@ export default function FahrerLieferung() {
         </Button>
       </div>
     </FahrerShell>
+  );
+}
+
+export default function FahrerLieferung() {
+  return (
+    <DriverGate>
+      <FahrerLieferungInner />
+    </DriverGate>
   );
 }

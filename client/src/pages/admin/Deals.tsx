@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from 'react'
+import { staffFetch } from '@/lib/staffFetch';
 import { Card } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -29,7 +30,7 @@ export function Deals() {
 
   const fetchDeals = useCallback(async () => {
     try {
-      const res = await fetch('/api/admin/deals')
+      const res = await staffFetch('/api/admin/deals')
       if (res.ok) setDeals(await res.json())
     } catch { /* ignore */ }
     setLoading(false)
@@ -81,7 +82,7 @@ export function Deals() {
     const url = editId ? `/api/admin/deals/${editId}` : '/api/admin/deals'
     const method = editId ? 'PATCH' : 'POST'
 
-    const res = await fetch(url, {
+    const res = await staffFetch(url, {
       method,
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
@@ -97,7 +98,7 @@ export function Deals() {
   }
 
   async function toggleActive(deal: Deal) {
-    const res = await fetch(`/api/admin/deals/${deal.id}`, {
+    const res = await staffFetch(`/api/admin/deals/${deal.id}`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ active: !deal.active }),
@@ -109,7 +110,7 @@ export function Deals() {
   }
 
   async function deleteDeal(id: string) {
-    const res = await fetch(`/api/admin/deals/${id}`, { method: 'DELETE' })
+    const res = await staffFetch(`/api/admin/deals/${id}`, { method: 'DELETE' })
     if (res.ok) {
       toast.success('Deal gelöscht')
       fetchDeals()

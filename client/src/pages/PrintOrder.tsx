@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { staffFetch } from '@/lib/staffFetch';
 import { useRoute } from 'wouter';
 import QRCode from 'qrcode';
 import { supabase, type Order } from '@/lib/supabase';
@@ -48,7 +49,7 @@ export default function PrintOrder() {
       // Fallback: lokale API
       if (!orderData) {
         try {
-          const res = await fetch(`/api/orders/track/${orderId}`);
+          const res = await staffFetch(`/api/orders/track/${orderId}`);
           if (res.ok) {
             const data = await res.json();
             orderData = data as Order;

@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
+import { staffFetch } from '@/lib/staffFetch';
 import { supabase, isSupabaseConfigured } from '@/lib/supabase';
 import type { OrderStatus } from '@shared/orderStatus';
 
@@ -39,7 +40,7 @@ export function useRecentOrders(limit: number = 5) {
       }
       // Fallback: lokale API
       try {
-        const res = await fetch('/api/orders');
+        const res = await staffFetch('/api/orders');
         if (res.ok) {
           const all = await res.json();
           return (all as RecentOrder[]).slice(0, limit);

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { DriverGate } from '@/components/fahrer/DriverGate';
 import { useLocation } from 'wouter';
 import { BrowserMultiFormatReader, IScannerControls } from '@zxing/browser';
 import { FahrerShell } from '@/components/fahrer/FahrerShell';
@@ -13,7 +14,7 @@ const HTTPS_TUNNEL_URL = 'https://swab-shakily-default.ngrok-free.dev';
  * Wenn ein Code mit "/scan/<id>" erkannt wird → navigiert zur Scan-Landing,
  * die wiederum Status setzt + zur Lieferung-Page redirecten.
  */
-export default function FahrerScan() {
+function FahrerScanInner() {
   const [, navigate] = useLocation();
   const videoRef = useRef<HTMLVideoElement>(null);
   const controlsRef = useRef<IScannerControls | null>(null);
@@ -160,5 +161,13 @@ export default function FahrerScan() {
         </div>
       </div>
     </FahrerShell>
+  );
+}
+
+export default function FahrerScan() {
+  return (
+    <DriverGate>
+      <FahrerScanInner />
+    </DriverGate>
   );
 }

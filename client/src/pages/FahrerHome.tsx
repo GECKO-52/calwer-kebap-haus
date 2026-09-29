@@ -1,11 +1,12 @@
 import { Link } from 'wouter';
+import { DriverGate } from '@/components/fahrer/DriverGate';
 import { useOrders, useRealtimeOrders } from '@/hooks/useOrders';
 import { FahrerShell } from '@/components/fahrer/FahrerShell';
 import { Bike, ChevronRight, MapPin, Loader2, Sparkles, QrCode } from 'lucide-react';
 
 const ACTIVE = new Set(['preparing', 'delivering']);
 
-export default function FahrerHome() {
+function FahrerHomeInner() {
   const { data: orders, isLoading } = useOrders();
   useRealtimeOrders();
 
@@ -111,5 +112,13 @@ export default function FahrerHome() {
         </div>
       </div>
     </FahrerShell>
+  );
+}
+
+export default function FahrerHome() {
+  return (
+    <DriverGate>
+      <FahrerHomeInner />
+    </DriverGate>
   );
 }
