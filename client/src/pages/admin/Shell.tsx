@@ -16,7 +16,9 @@ import {
   Mic,
   Tag,
   SlidersHorizontal,
+  Menu,
 } from 'lucide-react';
+import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet';
 import { Settings } from './Settings';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -137,12 +139,16 @@ function PinGate({ onUnlock }: { onUnlock: (pin: string) => void }) {
 function SidebarNav({
   currentPath,
   onLogout,
+  onNavigate,
+  className = 'w-60 shrink-0 hidden lg:flex flex-col',
 }: {
   currentPath: string;
   onLogout: () => void;
+  onNavigate?: () => void;
+  className?: string;
 }) {
   return (
-    <aside className="w-60 shrink-0 flex flex-col" style={{ background: "#080808", borderRight: "1px solid rgba(200,169,81,0.1)" }}>
+    <aside aria-label="Admin-Navigation" className={className} style={{ background: "#080808", borderRight: "1px solid rgba(200,169,81,0.1)" }}>
       {/* Brand */}
       <div className="p-5 flex items-center gap-3" style={{ borderBottom: "1px solid rgba(200,169,81,0.08)" }}>
         <div style={{ width: 36, height: 36, border: "1px solid rgba(200,169,81,0.3)", display: "flex", alignItems: "center", justifyContent: "center" }}>
@@ -162,17 +168,17 @@ function SidebarNav({
             <Link
               key={item.path}
               href={item.path}
-              className="relative flex items-center gap-3 px-3 py-2.5 text-sm font-medium transition-all"
+              aria-current={active ? 'page' : undefined}
+              onClick={onNavigate}
+              className="relative flex items-center gap-3 px-3 py-2.5 text-sm font-medium transition-all hover:!text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#C8A951]"
               style={{
                 background: active ? "rgba(200,169,81,0.08)" : "transparent",
-                color: active ? "#C8A951" : "rgba(255,255,255,0.4)",
+                color: active ? "#C8A951" : "rgba(255,255,255,0.72)",
                 borderLeft: active ? "2px solid #C8A951" : "2px solid transparent",
                 transition: "all 0.2s",
               }}
-              onMouseEnter={e => { if (!active) (e.currentTarget as HTMLAnchorElement).style.color = "rgba(255,255,255,0.75)"; }}
-              onMouseLeave={e => { if (!active) (e.currentTarget as HTMLAnchorElement).style.color = "rgba(255,255,255,0.4)"; }}
             >
-              <Icon className="w-4 h-4" />
+              <Icon className="w-4 h-4" aria-hidden="true" />
               {item.label}
             </Link>
           );
@@ -182,12 +188,10 @@ function SidebarNav({
       <div className="p-3" style={{ borderTop: "1px solid rgba(200,169,81,0.08)" }}>
         <button
           onClick={onLogout}
-          className="w-full flex items-center gap-3 px-3 py-2 text-sm transition-all"
-          style={{ color: "rgba(255,255,255,0.3)", transition: "color 0.2s" }}
-          onMouseEnter={e => (e.currentTarget as HTMLButtonElement).style.color = "rgba(255,80,80,0.8)"}
-          onMouseLeave={e => (e.currentTarget as HTMLButtonElement).style.color = "rgba(255,255,255,0.3)"}
+          type="button"
+          className="w-full flex items-center gap-3 px-3 py-2 text-sm transition-colors text-white/70 hover:text-red-400 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#C8A951]"
         >
-          <LogOut className="w-4 h-4" />
+          <LogOut className="w-4 h-4" aria-hidden="true" />
           Abmelden
         </button>
       </div>
@@ -195,13 +199,21 @@ function SidebarNav({
   );
 }
 
-function TopBar({ title }: { title: string }) {
+function TopBar({ title, onMenu }: { title: string; onMenu: () => void }) {
   return (
     <header
-      className="h-14 shrink-0 flex items-center px-6 justify-between"
+      className="h-14 shrink-0 flex items-center px-4 sm:px-6 justify-between gap-3"
       style={{ borderBottom: "1px solid rgba(200,169,81,0.1)", background: "rgba(5,5,5,0.8)", backdropFilter: "blur(16px)" }}
     >
-      <h1 style={{ fontFamily: '"Bebas Neue", "Arial Black", sans-serif', fontSize: "1.3rem", color: "#fff", letterSpacing: "0.06em", fontWeight: 400 }}>{title}</h1>
+      <button
+        type="button"
+        onClick={onMenu}
+        aria-label="Menü öffnen"
+        className="lg:hidden -ml-1 p-2 text-white/85 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#C8A951]"
+      >
+        <Menu className="w-5 h-5" aria-hidden="true" />
+      </button>
+      <h1 className="mr-auto" style={{ fontFamily: '"Bebas Neue", "Arial Black", sans-serif', fontSize: "1.3rem", color: "#fff", letterSpacing: "0.06em", fontWeight: 400 }}>{title}</h1>
       <div className="flex items-center gap-2 text-xs" style={{ color: "rgba(200,169,81,0.5)" }}>
         <span className="w-1.5 h-1.5 animate-pulse" style={{ borderRadius: "50%", background: "#C8A951", display: "inline-block" }} />
         Live
@@ -213,6 +225,7 @@ function TopBar({ title }: { title: string }) {
 export default function AdminShell() {
   const [location] = useLocation();
   const { token, setToken, clear } = useAdminToken();
+  const [menuOpen, setMenuOpen] = useState(false);
 
   useEffect(() => {
     document.body.classList.add('bg-black');
@@ -230,8 +243,19 @@ export default function AdminShell() {
   return (
     <div className="min-h-screen flex text-white" style={{ background: "#060606" }}>
       <SidebarNav currentPath={location} onLogout={clear} />
+      <Sheet open={menuOpen} onOpenChange={setMenuOpen}>
+        <SheetContent side="left" className="p-0 w-72 bg-[#080808] border-r-[rgba(200,169,81,0.2)]">
+          <SheetTitle className="sr-only">Admin-Navigation</SheetTitle>
+          <SidebarNav
+            currentPath={location}
+            onLogout={clear}
+            onNavigate={() => setMenuOpen(false)}
+            className="flex flex-col h-full w-full"
+          />
+        </SheetContent>
+      </Sheet>
       <main className="flex-1 flex flex-col min-w-0">
-        <TopBar title={active.label} />
+        <TopBar title={active.label} onMenu={() => setMenuOpen(true)} />
         <div className="flex-1 overflow-y-auto">
           <AnimatePresence mode="wait">
             <motion.div
@@ -240,7 +264,7 @@ export default function AdminShell() {
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -8 }}
               transition={{ duration: 0.25, ease: [0.22, 1, 0.36, 1] }}
-              className="p-6 max-w-[1400px] mx-auto"
+              className="p-4 sm:p-6 max-w-[1400px] mx-auto"
             >
               <Switch>
                 {NAV.map(item => (
