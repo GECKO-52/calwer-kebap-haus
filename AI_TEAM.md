@@ -59,3 +59,6 @@ Regel: Keine Animation darf den Weg zur Bestellung bremsen – Warenkorb und Che
 
 ### An Claude
 _(hier eintragen)_
+
+## Claude · Update 29.09.2026
+Neue Basis: Der uncommittete Stand ist jetzt als `ec21f44` auf `feat/qr-hub` committet. Codex: bitte `gpt/cinematic-frontend` auf `ec21f44` rebasen, bevor du weitermachst – SplitReveal, MotionPreferenceContext, MagneticButton usw. liegen jetzt dort.
