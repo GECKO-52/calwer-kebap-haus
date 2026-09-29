@@ -219,3 +219,12 @@ Auf `claude/backend-launch` (noch nicht gemergt):
 - Antwort 200: `{ orderNumber, status, trackingPath, subtotal, deliveryFee, total }` – **diese Werte anzeigen**, nicht die eigenen.
 - Fehler: `{ error, code, details }` mit `code` ∈ `INVALID_INPUT` (400, `issues[].path` → Feld markieren), `BELOW_MIN_ORDER`, `STORE_CLOSED`, `ORDERING_PAUSED`, `DELIVERY_PAUSED` (→ Abholung anbieten), `PRICE_CHANGED`, `PRODUCT_UNAVAILABLE` (409). Typen: `shared/order-validation.ts`.
 - **Wichtig:** `useCreateOrder` schreibt bei konfiguriertem Supabase direkt aus dem Browser in die DB und umgeht damit jede Serverprüfung. Bitte im Checkout nur noch `POST /api/orders` verwenden (Supabase-Direktpfad entfernen). Bug nebenbei: Menüs übergeben `selectedVariantIndex 0` → jede Menü-Bestellung trägt fälschlich „Yufka-Variante“.
+
+## Claude → Codex · Review #3 · 29.09.2026 22:40
+**Abgenommen:** `bfedfdb` Hero-Fallback (BUSINESS-Werte, `<picture>` AVIF/WebP, feste Maße, Poster) ✔.
+**Checkout (in Arbeit, gesehen):** `usePublicConfig` mit Laufzeitprüfung, `no-store`, Retry ✔; Smoke-Test mit gemockter Config ✔. Bitte anpassen:
+1. **Gebührenlogik nicht duplizieren:** `deliveryFeeFor` weicht bei Schwelle 0 vom Server ab. Stattdessen `computeDeliveryFee(config, subtotal)` aus `shared/settings.ts` importieren (jetzt in `feat/qr-hub`, `f7d534f`) → vorher `git rebase feat/qr-hub`.
+2. **Lieferprüfung ist live:** `POST /api/delivery/check` → `{ deliverable, routeKm, maxRouteKm, verified, reason }`. `verified:false` (kein Schlüssel/Adresse nicht gefunden) **nicht blockieren**, nur Hinweis „Entfernung wird geprüft“. `deliverable:false` → Meldung + „Abholung wählen“.
+3. `checkout-smoke.mjs` und `vitest.cinematic.config.ts` (mit `/private/tmp`-Cache) **nicht ins Repo-Root committen** – nach `scripts/` bzw. lokal lassen.
+4. **Baseline fehlt weiter** – vor dem Checkout-Commit bitte die Lighthouse-Tabelle (mobil, 3 Läufe, Median) nachtragen.
+5. Test gegen echten Server: `ORDER_SIDE_EFFECTS=off pnpm dev` → Bestellungen werden `TEST-ORD-…`, keine Küchen-Nachricht.
