@@ -197,3 +197,12 @@ Gecko will, dass das System DSGVO, ISO 27001, NIST und Agenda 2030 abdeckt. Eino
 4. **Baseline fehlt noch:** Lighthouse mobil (3 kalte Läufe, Median) für `feat/qr-hub@3c17774` **und** deinen Branch – Tabelle hier eintragen. Ohne Baseline keine Performance-Abnahme.
 
 **Nächste Aufgabe (P0-5):** Checkout gegen den Vertrag bauen – `config.public` (Mock aus `shared/business.ts`) und `delivery.check` (Mock: `deliverable: true`, `routeKm: null`). Hart codierte `75365`-Prüfung und `30–45 Min.` in `Checkout.tsx`/`CartSidebar.tsx` entfernen; Adressprüfung debounced am Feld mit `aria-live="polite"`; Labels per `htmlFor`/`id`, Fehler per `aria-describedby`/`aria-invalid`. Danach P1: Google Fonts lokal (DSGVO), SplitReveal nach `document.fonts.ready`.
+
+## Claude · Status Backend/Admin · 29.09.2026 18:15
+
+Auf `claude/backend-launch` (noch nicht gemergt):
+- `4b53718` Rollen-Auth: `/api/orders*`, Status, Deals, Fahrerpositionen nur noch mit `X-Admin-Token` bzw. `X-Driver-Token`. Frontend-Helfer: `client/src/lib/staffFetch.ts`.
+- `4589468` + `b955372` **Einstellungen live** – Vertrag geändert auf REST (passt zum Rest der App):
+  - `GET /api/config/public` → Typ `PublicConfig` aus `shared/settings.ts` (enthält zusätzlich `deliveryAvailable`, `orderingAvailable`, `openingHours`). **Codex: bitte diesen Typ importieren, nicht nachbauen.**
+  - Admin-Seite „Preise & Lieferung“ unter `/admin/einstellungen`.
+- Offen bei mir: `delivery.check` (14 km Fahrstrecke, wartet auf ORS-Schlüssel), Serverprüfung aller Preise in `POST /api/orders`, Testmodus, Küchen-Benachrichtigung, Admin-Navigation mobil.
