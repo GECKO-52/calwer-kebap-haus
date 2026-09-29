@@ -4,6 +4,10 @@ import QRCode from 'qrcode';
 import { generateQrToken } from '../qr/token';
 import { requireAdmin } from './auth';
 import type { QrType } from '../qr/resolve';
+import {
+  localQrGetAll, localQrGetBySlug, localQrCreate,
+  localQrUpdate, localQrRotate,
+} from '../qr-local';
 
 const VALID_TYPES: readonly QrType[] = [
   'table',
@@ -92,58 +96,40 @@ export function registerAdminQrRoutes(app: Express, deps: AdminQrDeps): void {
       return;
     }
 
-    let query = deps.client
-      .from('qr_codes')
-      .select('*')
-      .order('createdAt', { ascending: false })
-      .limit(500);
-
-    if (typeParam) query = query.eq('type', typeParam);
-
-    const { data, error } = await query;
-    if (error) {
-      res.status(500).json({ error: error.message });
-      return;
-    }
-    res.json(data ?? []);
+    try {
+      let query = deps.client
+        .from('qr_codes')
+        .select('*')
+        .order('createdAt', { ascending: false })
+        .limit(500);
+      if (typeParam) query = query.eq('type', typeParam);
+      const { data, error } = await query;
+      if (!error) { res.json(data ?? []); return; }
+    } catch (_e) {}
+    // Fallback: lokale JSON-Datei
+    res.json(localQrGetAll(typeParam ?? undefined));
   });
 
   app.patch('/api/admin/qr/:slug/rotate', gate, async (req, res) => {
     const slug = req.params.slug;
 
-    const { data: existing, error: readErr } = await deps.client
-      .from('qr_codes')
-      .select('*')
-      .eq('slug', slug)
-      .maybeSingle();
-    if (readErr) {
-      res.status(500).json({ error: readErr.message });
-      return;
-    }
-    if (!existing) {
-      res.status(404).json({ error: 'not found' });
-      return;
-    }
-
-    for (let attempt = 0; attempt < 2; attempt++) {
-      const newSlug = generateQrToken();
-      const { data, error } = await deps.client
-        .from('qr_codes')
-        .update({ slug: newSlug })
-        .eq('slug', slug)
-        .select('*')
-        .single();
-
-      if (!error && data) {
-        res.json(data);
-        return;
+    try {
+      const { data: existing, error: readErr } = await deps.client
+        .from('qr_codes').select('*').eq('slug', slug).maybeSingle();
+      if (!readErr && existing) {
+        for (let attempt = 0; attempt < 2; attempt++) {
+          const newSlug = generateQrToken();
+          const { data, error } = await deps.client
+            .from('qr_codes').update({ slug: newSlug }).eq('slug', slug).select('*').single();
+          if (!error && data) { res.json(data); return; }
+          if (error && !String(error.code).startsWith('23')) break;
+        }
       }
-      if (error && !String(error.code).startsWith('23')) {
-        res.status(500).json({ error: error.message });
-        return;
-      }
-    }
-    res.status(500).json({ error: 'slug collision after retry' });
+    } catch (_e) {}
+    // Fallback: lokale JSON-Datei
+    const rotated = localQrRotate(slug);
+    if (!rotated) { res.status(404).json({ error: 'not found' }); return; }
+    res.json(rotated);
   });
 
   app.patch('/api/admin/qr/:slug', gate, async (req, res) => {
@@ -172,22 +158,18 @@ export function registerAdminQrRoutes(app: Express, deps: AdminQrDeps): void {
       return;
     }
 
-    const { data, error } = await deps.client
-      .from('qr_codes')
-      .update(update)
-      .eq('slug', slug)
-      .select('*')
-      .maybeSingle();
-
-    if (error) {
-      res.status(500).json({ error: error.message });
-      return;
-    }
-    if (!data) {
-      res.status(404).json({ error: 'not found' });
-      return;
-    }
-    res.json(data);
+    try {
+      const { data, error } = await deps.client
+        .from('qr_codes').update(update).eq('slug', slug).select('*').maybeSingle();
+      if (!error) {
+        if (!data) { res.status(404).json({ error: 'not found' }); return; }
+        res.json(data); return;
+      }
+    } catch (_e) {}
+    // Fallback: lokale JSON-Datei
+    const updated = localQrUpdate(slug, update as Parameters<typeof localQrUpdate>[1]);
+    if (!updated) { res.status(404).json({ error: 'not found' }); return; }
+    res.json(updated);
   });
 
   app.post('/api/admin/qr', gate, async (req, res) => {
@@ -211,36 +193,29 @@ export function registerAdminQrRoutes(app: Express, deps: AdminQrDeps): void {
       }
     }
 
-    // Retry once on the astronomically-unlikely slug collision.
-    for (let attempt = 0; attempt < 2; attempt++) {
-      const slug = generateQrToken();
-      const insert = {
-        slug,
-        type: body.type,
-        targetPath,
-        label: body.label ?? null,
-        tableId: body.tableId ?? null,
-        tenantId: body.tenantId ?? null,
-      };
-      const { data, error } = await deps.client
-        .from('qr_codes')
-        .insert(insert)
-        .select('*')
-        .single();
-
-      if (!error) {
-        res.status(201).json(data);
-        return;
+    // Supabase versuchen
+    try {
+      for (let attempt = 0; attempt < 2; attempt++) {
+        const slug = generateQrToken();
+        const insert = {
+          slug, type: body.type, targetPath,
+          label: body.label ?? null,
+          tableId: body.tableId ?? null,
+          tenantId: body.tenantId ?? null,
+        };
+        const { data, error } = await deps.client
+          .from('qr_codes').insert(insert).select('*').single();
+        if (!error) { res.status(201).json(data); return; }
+        if (!String(error.code).startsWith('23')) break;
       }
-
-      if (!String(error.code).startsWith('23')) {
-        // not a uniqueness violation — bail out with details
-        res.status(500).json({ error: error.message });
-        return;
-      }
-      // else: try again with a fresh slug
-    }
-
-    res.status(500).json({ error: 'slug collision after retry' });
+    } catch (_e) {}
+    // Fallback: lokale JSON-Datei
+    const localQr = localQrCreate({
+      type: body.type, targetPath,
+      label: body.label ?? null,
+      tableId: body.tableId ?? null,
+      tenantId: body.tenantId ?? null,
+    });
+    res.status(201).json(localQr);
   });
 }

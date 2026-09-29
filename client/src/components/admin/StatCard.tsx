@@ -30,31 +30,22 @@ export interface StatCardProps {
 const PLACEHOLDER_VALUE = '—'; // U+2014 Em-Dash
 const UNICODE_MINUS = '\u2212'; // U+2212 Minus sign, not ASCII '-'
 
+// All accents unified to gold — Calwer luxury system
 const accentColorMap: Record<StatCardAccent, string> = {
-  blue: '#3b82f6',
-  emerald: '#10b981',
-  amber: '#f59e0b',
-  violet: '#8b5cf6',
-  rose: '#f43f5e',
-  slate: '#64748b',
+  blue: '#C8A951',
+  emerald: '#C8A951',
+  amber: '#C8A951',
+  violet: '#C8A951',
+  rose: '#C8A951',
+  slate: 'rgba(200,169,81,0.5)',
 };
 
 const accentGlowMap: Record<StatCardAccent, string> = {
-  blue: 'bg-blue-500',
-  emerald: 'bg-emerald-500',
-  amber: 'bg-amber-500',
-  violet: 'bg-violet-500',
-  rose: 'bg-rose-500',
-  slate: 'bg-slate-500',
+  blue: '', emerald: '', amber: '', violet: '', rose: '', slate: '',
 };
 
 const accentIconMap: Record<StatCardAccent, string> = {
-  blue: 'text-blue-400',
-  emerald: 'text-emerald-400',
-  amber: 'text-amber-400',
-  violet: 'text-violet-400',
-  rose: 'text-rose-400',
-  slate: 'text-slate-400',
+  blue: '', emerald: '', amber: '', violet: '', rose: '', slate: '',
 };
 
 function formatTrendValue(trend: StatCardTrend): string {
@@ -73,10 +64,10 @@ function TrendBadge({ trend }: { trend: StatCardTrend }): ReactNode {
 
   const badgeClasses =
     trend.direction === 'up'
-      ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
+      ? 'border-[rgba(200,169,81,0.3)]'
       : trend.direction === 'down'
-        ? 'bg-rose-500/15 text-rose-300 border-rose-500/30'
-        : 'bg-slate-500/15 text-slate-300 border-slate-500/30';
+        ? 'border-[rgba(255,80,80,0.3)]'
+        : 'border-[rgba(255,255,255,0.1)]';
 
   const Icon =
     trend.direction === 'up'
@@ -87,10 +78,12 @@ function TrendBadge({ trend }: { trend: StatCardTrend }): ReactNode {
 
   return (
     <span
-      className={cn(
-        'inline-flex items-center gap-0.5 rounded-full border px-1.5 py-0.5 text-[11px] font-medium tabular-nums',
-        badgeClasses
-      )}
+      className={cn('inline-flex items-center gap-0.5 border px-1.5 py-0.5 text-[10px] font-medium tabular-nums', badgeClasses)}
+      style={{
+        color: trend.direction === 'up' ? '#C8A951' : trend.direction === 'down' ? 'rgba(255,80,80,0.8)' : 'rgba(255,255,255,0.35)',
+        background: trend.direction === 'up' ? 'rgba(200,169,81,0.08)' : trend.direction === 'down' ? 'rgba(255,80,80,0.08)' : 'rgba(255,255,255,0.04)',
+        fontFamily: 'monospace',
+      }}
       title={trend.label}
     >
       <Icon className="h-3 w-3" aria-label={label} />
@@ -130,41 +123,32 @@ function CardBody({
   placeholder,
 }: StatCardProps): ReactNode {
   const displayValue = placeholder ? PLACEHOLDER_VALUE : value;
+  const color = accentColorMap[accent];
 
   return (
-    <div className="relative p-5 overflow-hidden">
-      <div
-        className={cn(
-          'absolute -top-4 -right-4 w-24 h-24 rounded-full blur-2xl opacity-10 pointer-events-none',
-          accentGlowMap[accent]
-        )}
-      />
+    <div className="relative p-5 overflow-hidden" style={{ borderTop: `2px solid ${color}` }}>
       <div className="relative">
         <div className="flex items-start justify-between mb-4 gap-2">
           {Icon ? (
-            <div
-              className={cn(
-                'w-9 h-9 rounded-lg bg-white/5 border border-white/10 flex items-center justify-center'
-              )}
-            >
-              <Icon className={cn('w-4 h-4', accentIconMap[accent])} />
+            <div style={{ width: 36, height: 36, border: '1px solid rgba(200,169,81,0.2)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+              <Icon className="w-4 h-4" style={{ color }} />
             </div>
           ) : (
-            <div className="text-xs font-medium text-slate-400 uppercase tracking-wide">
+            <div className="text-[9px] tracking-[0.25em] uppercase" style={{ color: 'rgba(200,169,81,0.5)', fontFamily: 'var(--mono, monospace)' }}>
               {label}
             </div>
           )}
           {trend && <TrendBadge trend={trend} />}
         </div>
         {Icon && (
-          <div className="text-xs font-medium text-slate-400 uppercase tracking-wide mb-1">
+          <div className="text-[9px] tracking-[0.2em] uppercase mb-2" style={{ color: 'rgba(255,255,255,0.3)', fontFamily: 'monospace' }}>
             {label}
           </div>
         )}
-        <div className="text-3xl font-bold tabular-nums text-white tracking-tight">
+        <div className="tabular-nums" style={{ fontFamily: '"Bebas Neue", "Arial Black", sans-serif', fontSize: '2.2rem', color: '#fff', letterSpacing: '0.04em', lineHeight: 1 }}>
           {displayValue}
         </div>
-        {hint && <div className="text-xs text-slate-500 mt-2">{hint}</div>}
+        {hint && <div className="text-xs mt-2" style={{ color: 'rgba(255,255,255,0.25)' }}>{hint}</div>}
         {sparklineData && <Sparkline data={sparklineData} accent={accent} />}
       </div>
     </div>
@@ -175,7 +159,7 @@ export function StatCard(props: StatCardProps) {
   const { href, placeholder, className } = props;
 
   const rootClasses = cn(
-    'block rounded-lg bg-white/[0.03] border border-white/10 hover:border-white/20 transition',
+    'block transition',
     placeholder && 'opacity-60',
     href && 'cursor-pointer',
     className
@@ -183,8 +167,11 @@ export function StatCard(props: StatCardProps) {
 
   const inner = (
     <motion.div
-      whileHover={href ? { y: -2 } : undefined}
+      whileHover={href ? { y: -3 } : undefined}
       transition={{ type: 'spring', stiffness: 400, damping: 25 }}
+      style={{ background: '#111111', border: '1px solid rgba(200,169,81,0.1)', transition: 'border-color 0.25s' }}
+      onMouseEnter={href ? (e) => { (e.currentTarget as HTMLDivElement).style.borderColor = 'rgba(200,169,81,0.35)'; } : undefined}
+      onMouseLeave={href ? (e) => { (e.currentTarget as HTMLDivElement).style.borderColor = 'rgba(200,169,81,0.1)'; } : undefined}
     >
       <CardBody {...props} />
     </motion.div>

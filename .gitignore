@@ -105,3 +105,11 @@ temp/
 *.db
 *.sqlite
 *.sqlite3
+.certs/
+
+# Lokal / nicht versionieren (Claude, 29.09.2026)
+.certs.disabled/
+.claude/
+.vitest-attachments/
+supabase/.temp/
+data/

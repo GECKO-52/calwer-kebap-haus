@@ -25,6 +25,20 @@ export default defineConfig({
           },
         },
         test: {
+          name: 'shared',
+          environment: 'node',
+          include: ['shared/**/*.test.ts', 'shared/**/*.spec.ts'],
+        },
+      },
+      {
+        resolve: {
+          alias: {
+            '@': path.resolve(templateRoot, 'client', 'src'),
+            '@shared': path.resolve(templateRoot, 'shared'),
+            '@assets': path.resolve(templateRoot, 'attached_assets'),
+          },
+        },
+        test: {
           name: 'server',
           environment: 'node',
           include: ['server/**/*.test.ts', 'server/**/*.spec.ts'],

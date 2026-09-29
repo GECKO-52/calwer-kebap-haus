@@ -13,6 +13,7 @@ import {
   Store,
   UtensilsCrossed,
   Mic,
+  Tag,
 } from 'lucide-react';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -25,6 +26,7 @@ import { Voice } from './Voice';
 import { Fahrer } from './Fahrer';
 import { WalletAdmin } from './WalletAdmin';
 import { Analytics } from './Analytics';
+import { Deals } from './Deals';
 
 type NavItem = {
   path: string;
@@ -39,6 +41,7 @@ const NAV: NavItem[] = [
   { path: '/admin/orders', label: 'Bestellungen', icon: ShoppingBag, component: Orders, accent: 'text-orange-400' },
   { path: '/admin/menu', label: 'Menü-Editor', icon: UtensilsCrossed, component: MenuEditor, accent: 'text-yellow-400' },
   { path: '/admin/qr', label: 'QR-Codes', icon: QrCode, component: Qr, accent: 'text-emerald-400' },
+  { path: '/admin/deals', label: 'Sparmenü', icon: Tag, component: Deals, accent: 'text-amber-400' },
   { path: '/admin/voice', label: 'Voice-Agents', icon: Mic, component: Voice, accent: 'text-purple-400' },
   { path: '/admin/fahrer', label: 'Fahrer', icon: Bike, component: Fahrer, accent: 'text-blue-400' },
   { path: '/admin/wallet', label: 'Wallet', icon: Wallet, component: WalletAdmin, accent: 'text-purple-400' },
@@ -51,11 +54,11 @@ function PinGate({ onUnlock }: { onUnlock: (pin: string) => void }) {
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
-    // probe the admin API with this pin
+    // probe the admin API with this pin — 401 = falsch, alles andere = korrekt
     const res = await fetch('/api/admin/qr', {
       headers: { 'X-Admin-Token': pin },
     });
-    if (res.ok) {
+    if (res.status !== 401) {
       onUnlock(pin);
       setError(false);
     } else {
@@ -65,35 +68,65 @@ function PinGate({ onUnlock }: { onUnlock: (pin: string) => void }) {
   }
 
   return (
-    <div className="min-h-screen flex items-center justify-center p-4 bg-gradient-to-b from-neutral-950 to-black">
-      <Card className="w-full max-w-sm p-8 bg-white/5 backdrop-blur border-white/10">
-        <div className="flex items-center justify-center mb-6">
-          <div className="w-12 h-12 rounded-full bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-center">
-            <Lock className="w-5 h-5 text-emerald-400" />
+    <div className="min-h-screen flex items-center justify-center p-4" style={{ background: "#060606" }}>
+      <div className="w-full max-w-sm" style={{ border: "1px solid rgba(200,169,81,0.2)", background: "#0a0a0a", padding: "40px" }}>
+        {/* Brand */}
+        <div className="text-center mb-8">
+          <div className="flex items-center justify-center gap-2 mb-4">
+            <div style={{ width: "32px", height: "1px", background: "rgba(200,169,81,0.4)" }} />
+            <p className="text-[9px] tracking-[0.5em] uppercase" style={{ color: "rgba(200,169,81,0.5)" }}>Calwer Kebap Haus</p>
+            <div style={{ width: "32px", height: "1px", background: "rgba(200,169,81,0.4)" }} />
           </div>
+          <div className="flex items-center justify-center mb-4">
+            <div style={{
+              width: 52, height: 52,
+              border: "1px solid rgba(200,169,81,0.3)",
+              display: "flex", alignItems: "center", justifyContent: "center",
+            }}>
+              <Lock className="w-5 h-5" style={{ color: "#C8A951" }} />
+            </div>
+          </div>
+          <h2 style={{ fontFamily: '"Bebas Neue", "Arial Black", sans-serif', fontSize: "2rem", color: "#C8A951", letterSpacing: "0.1em", fontWeight: 400 }}>
+            Admin Access
+          </h2>
+          <p className="text-[10px] tracking-[0.3em] uppercase mt-1" style={{ color: "rgba(255,255,255,0.25)" }}>Backoffice · Calwer Platform</p>
         </div>
-        <h2 className="text-xl font-semibold text-center mb-1">Admin-Bereich</h2>
-        <p className="text-xs text-center text-white/50 mb-6">
-          Calwer Platform · Backoffice
-        </p>
-        <form onSubmit={submit} className="space-y-4">
-          <input
-            type="password"
-            inputMode="numeric"
-            autoFocus
-            value={pin}
-            onChange={e => setPin(e.target.value)}
-            placeholder="PIN"
-            className="w-full px-4 py-3 bg-black/40 border border-white/10 rounded-lg text-center tracking-widest focus:outline-none focus:border-emerald-500/50 focus:ring-2 focus:ring-emerald-500/20"
-          />
+
+        <form onSubmit={submit} className="space-y-5">
+          <div>
+            <label className="block text-[9px] tracking-[0.4em] uppercase mb-2" style={{ color: "rgba(200,169,81,0.5)" }}>PIN</label>
+            <input
+              type="password"
+              inputMode="numeric"
+              autoFocus
+              value={pin}
+              onChange={e => setPin(e.target.value)}
+              placeholder="••••"
+              className="w-full bg-transparent text-center tracking-[1em] text-xl outline-none py-3"
+              style={{
+                borderBottom: "1px solid rgba(200,169,81,0.25)",
+                color: "#C8A951",
+                fontFamily: '"Bebas Neue", monospace',
+                transition: "border-color 0.2s",
+              }}
+              onFocus={e => (e.target as HTMLInputElement).style.borderBottomColor = "#C8A951"}
+              onBlur={e => (e.target as HTMLInputElement).style.borderBottomColor = "rgba(200,169,81,0.25)"}
+            />
+          </div>
           {error && (
-            <p className="text-xs text-red-400 text-center">Falscher PIN</p>
+            <p className="text-[10px] tracking-[0.3em] uppercase text-center" style={{ color: "rgba(255,80,80,0.8)" }}>Falscher PIN</p>
           )}
-          <Button type="submit" className="w-full bg-emerald-500 hover:bg-emerald-600">
+          <button
+            type="submit"
+            className="w-full py-3 text-xs tracking-[0.4em] uppercase font-black mt-2"
+            style={{ background: "#C8A951", color: "#000", transition: "opacity 0.2s" }}
+            onMouseEnter={e => (e.currentTarget as HTMLButtonElement).style.opacity = "0.85"}
+            onMouseLeave={e => (e.currentTarget as HTMLButtonElement).style.opacity = "1"}
+          >
             Entsperren
-          </Button>
+          </button>
         </form>
-      </Card>
+      </div>
     </div>
   );
 }
@@ -106,20 +139,19 @@ function SidebarNav({
   onLogout: () => void;
 }) {
   return (
-    <aside className="w-60 shrink-0 border-r border-white/10 bg-black/40 backdrop-blur-xl flex flex-col">
-      <div className="p-5 border-b border-white/10 flex items-center gap-3">
-        <div className="w-9 h-9 rounded-lg bg-gradient-to-br from-emerald-500 to-emerald-700 flex items-center justify-center shadow-lg shadow-emerald-500/20">
-          <Store className="w-4 h-4 text-white" />
+    <aside className="w-60 shrink-0 flex flex-col" style={{ background: "#080808", borderRight: "1px solid rgba(200,169,81,0.1)" }}>
+      {/* Brand */}
+      <div className="p-5 flex items-center gap-3" style={{ borderBottom: "1px solid rgba(200,169,81,0.08)" }}>
+        <div style={{ width: 36, height: 36, border: "1px solid rgba(200,169,81,0.3)", display: "flex", alignItems: "center", justifyContent: "center" }}>
+          <Store className="w-4 h-4" style={{ color: "#C8A951" }} />
         </div>
         <div>
-          <div className="text-sm font-semibold leading-none">Calwer Platform</div>
-          <div className="text-[10px] text-white/50 mt-1 tracking-wide uppercase">
-            Backoffice
-          </div>
+          <div className="text-sm font-semibold leading-none" style={{ color: "#fff", fontFamily: '"Bebas Neue", sans-serif', letterSpacing: "0.06em", fontSize: "1rem" }}>Calwer Platform</div>
+          <div className="text-[9px] tracking-[0.3em] uppercase mt-1" style={{ color: "rgba(200,169,81,0.4)" }}>Backoffice</div>
         </div>
       </div>
 
-      <nav className="flex-1 p-3 space-y-1">
+      <nav className="flex-1 p-3 space-y-0.5">
         {NAV.map(item => {
           const active = currentPath === item.path || (item.path !== '/admin' && currentPath.startsWith(item.path));
           const Icon = item.icon;
@@ -127,32 +159,30 @@ function SidebarNav({
             <Link
               key={item.path}
               href={item.path}
-              className={`
-                group relative flex items-center gap-3 px-3 py-2.5 rounded-lg
-                text-sm font-medium transition-all
-                ${active
-                  ? 'bg-white/5 text-white border border-white/10'
-                  : 'text-white/60 hover:text-white hover:bg-white/5'}
-              `}
+              className="relative flex items-center gap-3 px-3 py-2.5 text-sm font-medium transition-all"
+              style={{
+                background: active ? "rgba(200,169,81,0.08)" : "transparent",
+                color: active ? "#C8A951" : "rgba(255,255,255,0.4)",
+                borderLeft: active ? "2px solid #C8A951" : "2px solid transparent",
+                transition: "all 0.2s",
+              }}
+              onMouseEnter={e => { if (!active) (e.currentTarget as HTMLAnchorElement).style.color = "rgba(255,255,255,0.75)"; }}
+              onMouseLeave={e => { if (!active) (e.currentTarget as HTMLAnchorElement).style.color = "rgba(255,255,255,0.4)"; }}
             >
-              {active && (
-                <motion.div
-                  layoutId="nav-highlight"
-                  className="absolute left-0 top-2 bottom-2 w-0.5 rounded-full bg-emerald-500"
-                  transition={{ type: 'spring', stiffness: 400, damping: 30 }}
-                />
-              )}
-              <Icon className={`w-4 h-4 ${active ? item.accent ?? 'text-emerald-400' : ''}`} />
+              <Icon className="w-4 h-4" />
               {item.label}
             </Link>
           );
         })}
       </nav>
 
-      <div className="p-3 border-t border-white/10">
+      <div className="p-3" style={{ borderTop: "1px solid rgba(200,169,81,0.08)" }}>
         <button
           onClick={onLogout}
-          className="w-full flex items-center gap-3 px-3 py-2 rounded-lg text-sm text-white/50 hover:text-red-400 hover:bg-red-500/5 transition"
+          className="w-full flex items-center gap-3 px-3 py-2 text-sm transition-all"
+          style={{ color: "rgba(255,255,255,0.3)", transition: "color 0.2s" }}
+          onMouseEnter={e => (e.currentTarget as HTMLButtonElement).style.color = "rgba(255,80,80,0.8)"}
+          onMouseLeave={e => (e.currentTarget as HTMLButtonElement).style.color = "rgba(255,255,255,0.3)"}
         >
           <LogOut className="w-4 h-4" />
           Abmelden
@@ -164,10 +194,13 @@ function SidebarNav({
 
 function TopBar({ title }: { title: string }) {
   return (
-    <header className="h-14 shrink-0 border-b border-white/10 bg-black/30 backdrop-blur flex items-center px-6 justify-between">
-      <h1 className="text-base font-semibold tracking-tight">{title}</h1>
-      <div className="flex items-center gap-2 text-xs text-white/40">
-        <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+    <header
+      className="h-14 shrink-0 flex items-center px-6 justify-between"
+      style={{ borderBottom: "1px solid rgba(200,169,81,0.1)", background: "rgba(5,5,5,0.8)", backdropFilter: "blur(16px)" }}
+    >
+      <h1 style={{ fontFamily: '"Bebas Neue", "Arial Black", sans-serif', fontSize: "1.3rem", color: "#fff", letterSpacing: "0.06em", fontWeight: 400 }}>{title}</h1>
+      <div className="flex items-center gap-2 text-xs" style={{ color: "rgba(200,169,81,0.5)" }}>
+        <span className="w-1.5 h-1.5 animate-pulse" style={{ borderRadius: "50%", background: "#C8A951", display: "inline-block" }} />
         Live
       </div>
     </header>
@@ -192,7 +225,7 @@ export default function AdminShell() {
   ) ?? NAV[0];
 
   return (
-    <div className="min-h-screen flex bg-gradient-to-br from-neutral-950 via-black to-neutral-950 text-white">
+    <div className="min-h-screen flex text-white" style={{ background: "#060606" }}>
       <SidebarNav currentPath={location} onLogout={clear} />
       <main className="flex-1 flex flex-col min-w-0">
         <TopBar title={active.label} />

@@ -1,31 +1,52 @@
-import { trpc } from "@/lib/trpc";
-import { UNAUTHED_ERR_MSG } from '@shared/const';
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { httpBatchLink, TRPCClientError } from "@trpc/client";
 import { createRoot } from "react-dom/client";
-import superjson from "superjson";
 import App from "./App";
-import { getLoginUrl } from "./const";
 import "./index.css";
 import { CartProvider } from "@/contexts/CartContext";
+import { MotionPreferenceProvider } from "@/contexts/MotionPreferenceContext";
+import Lenis from "lenis";
+import { gsap } from "gsap";
+import { ScrollTrigger } from "gsap/ScrollTrigger";
 
-const queryClient = new QueryClient();
+gsap.registerPlugin(ScrollTrigger);
 
-const redirectToLoginIfUnauthorized = (error: unknown) => {
-  if (!(error instanceof TRPCClientError)) return;
-  if (typeof window === "undefined") return;
+// Check reduced-motion: localStorage override first, then OS preference
+const _prefersReducedMotion = (() => {
+  try {
+    const stored = localStorage.getItem('calwer-reduced-motion');
+    if (stored !== null) return stored === 'true';
+  } catch { /**/ }
+  return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+})();
 
-  const isUnauthorized = error.message === UNAUTHED_ERR_MSG;
+// Only start Lenis when smooth scroll is wanted
+if (!_prefersReducedMotion) {
+  const lenis = new Lenis({
+    duration: 1.2,
+    easing: (t) => Math.min(1, 1.001 - Math.pow(2, -10 * t)),
+    smoothWheel: true,
+  });
+  lenis.on("scroll", ScrollTrigger.update);
+  gsap.ticker.add((time) => { lenis.raf(time * 1000); });
+  gsap.ticker.lagSmoothing(0);
+} else {
+  // Without Lenis, keep ScrollTrigger in sync via native scroll
+  window.addEventListener('scroll', () => ScrollTrigger.update(), { passive: true });
+}
 
-  if (!isUnauthorized) return;
+const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: {
+      retry: 1,
+      refetchOnWindowFocus: false,
+    },
+  },
+});
 
-  window.location.href = getLoginUrl();
-};
-
+// Global error handling
 queryClient.getQueryCache().subscribe(event => {
   if (event.type === "updated" && event.action.type === "error") {
     const error = event.query.state.error;
-    redirectToLoginIfUnauthorized(error);
     console.error("[API Query Error]", error);
   }
 });
@@ -33,32 +54,16 @@ queryClient.getQueryCache().subscribe(event => {
 queryClient.getMutationCache().subscribe(event => {
   if (event.type === "updated" && event.action.type === "error") {
     const error = event.mutation.state.error;
-    redirectToLoginIfUnauthorized(error);
     console.error("[API Mutation Error]", error);
   }
 });
 
-const trpcClient = trpc.createClient({
-  links: [
-    httpBatchLink({
-      url: "/api/trpc",
-      transformer: superjson,
-      fetch(input, init) {
-        return globalThis.fetch(input, {
-          ...(init ?? {}),
-          credentials: "include",
-        });
-      },
-    }),
-  ],
-});
-
 createRoot(document.getElementById("root")!).render(
-  <trpc.Provider client={trpcClient} queryClient={queryClient}>
-    <QueryClientProvider client={queryClient}>
+  <QueryClientProvider client={queryClient}>
+    <MotionPreferenceProvider>
       <CartProvider>
         <App />
       </CartProvider>
-    </QueryClientProvider>
-  </trpc.Provider>
+    </MotionPreferenceProvider>
+  </QueryClientProvider>
 );

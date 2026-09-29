@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { supabase } from '@/lib/supabase';
+import { supabase, isSupabaseConfigured } from '@/lib/supabase';
 import type { OrderStatus } from '@shared/orderStatus';
 
 export interface RecentOrder {
@@ -26,14 +26,26 @@ export function useRecentOrders(limit: number = 5) {
   return useQuery<RecentOrder[]>({
     queryKey: ['orders', 'recent', limit],
     queryFn: async () => {
-      if (!supabase) return [];
-      const { data, error } = await supabase
-        .from('orders')
-        .select('id, orderNumber, customerName, status, total, createdAt')
-        .order('createdAt', { ascending: false })
-        .limit(limit);
-      if (error) throw error;
-      return (data ?? []) as RecentOrder[];
+      // Supabase versuchen
+      if (isSupabaseConfigured && supabase) {
+        try {
+          const { data, error } = await supabase
+            .from('orders')
+            .select('id, orderNumber, customerName, status, total, createdAt')
+            .order('createdAt', { ascending: false })
+            .limit(limit);
+          if (!error && data && data.length > 0) return data as RecentOrder[];
+        } catch (_e) {}
+      }
+      // Fallback: lokale API
+      try {
+        const res = await fetch('/api/orders');
+        if (res.ok) {
+          const all = await res.json();
+          return (all as RecentOrder[]).slice(0, limit);
+        }
+      } catch (_e) {}
+      return [];
     },
     refetchInterval: 30_000,
     staleTime: 10_000,

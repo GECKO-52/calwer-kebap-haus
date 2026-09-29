@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, ReactNode } from 'react';
+import { createContext, useContext, useState, useEffect, ReactNode } from 'react';
 
 interface CartItem {
   id: number;
@@ -13,8 +13,8 @@ interface CartItem {
 interface CartContextType {
   items: CartItem[];
   addItem: (item: Omit<CartItem, 'quantity'>) => void;
-  removeItem: (id: number, variant?: string) => void;
-  updateQuantity: (id: number, quantity: number, variant?: string) => void;
+  removeItem: (id: number, variant?: string, extras?: string[]) => void;
+  updateQuantity: (id: number, quantity: number, variant?: string, extras?: string[]) => void;
   clearCart: () => void;
   getTotalPrice: () => number;
   getTotalItems: () => number;
@@ -24,15 +24,33 @@ interface CartContextType {
 
 const CartContext = createContext<CartContextType | undefined>(undefined);
 
+const CART_STORAGE_KEY = 'calwer_cart';
+
 export function CartProvider({ children }: { children: ReactNode }) {
-  const [items, setItems] = useState<CartItem[]>([]);
+  const [items, setItems] = useState<CartItem[]>(() => {
+    try {
+      const stored = localStorage.getItem(CART_STORAGE_KEY);
+      return stored ? JSON.parse(stored) : [];
+    } catch {
+      return [];
+    }
+  });
   const [isOpen, setIsOpen] = useState(false);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(CART_STORAGE_KEY, JSON.stringify(items));
+    } catch {
+      // localStorage not available (e.g. private mode quota)
+    }
+  }, [items]);
+
+  const extrasKey = (e?: string[]) => (e ?? []).slice().sort().join('|');
 
   const addItem = (newItem: Omit<CartItem, 'quantity'>) => {
     setItems(prev => {
-      // Check if item with same id and variant already exists
       const existingIndex = prev.findIndex(
-        item => item.id === newItem.id && item.variant === newItem.variant
+        item => item.id === newItem.id && item.variant === newItem.variant && extrasKey(item.extras) === extrasKey(newItem.extras)
       );
 
       if (existingIndex > -1) {
@@ -47,21 +65,21 @@ export function CartProvider({ children }: { children: ReactNode }) {
     });
   };
 
-  const removeItem = (id: number, variant?: string) => {
+  const removeItem = (id: number, variant?: string, extras?: string[]) => {
     setItems(prev =>
-      prev.filter(item => !(item.id === id && item.variant === variant))
+      prev.filter(item => !(item.id === id && item.variant === variant && extrasKey(item.extras) === extrasKey(extras)))
     );
   };
 
-  const updateQuantity = (id: number, quantity: number, variant?: string) => {
+  const updateQuantity = (id: number, quantity: number, variant?: string, extras?: string[]) => {
     if (quantity <= 0) {
-      removeItem(id, variant);
+      removeItem(id, variant, extras);
       return;
     }
 
     setItems(prev =>
       prev.map(item =>
-        item.id === id && item.variant === variant
+        item.id === id && item.variant === variant && extrasKey(item.extras) === extrasKey(extras)
           ? { ...item, quantity }
           : item
       )

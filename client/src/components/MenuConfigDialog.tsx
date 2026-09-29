@@ -49,6 +49,7 @@ const ITEM_EXTRAS = [
 ];
 
 const SAUCES = [
+  "keine Sauce",
   "Ketchup",
   "Mayonnaise",
   "Cocktailsauce",
@@ -265,9 +266,9 @@ export function MenuConfigDialog({ open, onClose, onComplete, menuName }: MenuCo
     } else {
       // Döner/Yufka menu
       switch (step) {
-        case 1: return donerConfig.item1.sauce !== "";
-        case 2: return donerConfig.item2.sauce !== "";
-        case 3: return donerConfig.pommesSauce !== "";
+        case 1: return true; // Sauce optional
+        case 2: return true; // Sauce optional
+        case 3: return true; // Pommes-Sauce optional
         case 4: return donerConfig.drink !== "";
         default: return false;
       }
@@ -496,7 +497,7 @@ export function MenuConfigDialog({ open, onClose, onComplete, menuName }: MenuCo
                   <h3 className="text-lg font-semibold">{itemName} 1 konfigurieren</h3>
                   
                   <div className="space-y-3">
-                    <Label className="text-base font-semibold">Sauce wählen (Pflicht)</Label>
+                    <Label className="text-base font-semibold">Sauce wählen (optional)</Label>
                     <RadioGroup 
                       value={donerConfig.item1.sauce} 
                       onValueChange={(sauce) => handleItemSauceChange(1, sauce)}
@@ -538,7 +539,7 @@ export function MenuConfigDialog({ open, onClose, onComplete, menuName }: MenuCo
                   <h3 className="text-lg font-semibold">{itemName} 2 konfigurieren</h3>
                   
                   <div className="space-y-3">
-                    <Label className="text-base font-semibold">Sauce wählen (Pflicht)</Label>
+                    <Label className="text-base font-semibold">Sauce wählen (optional)</Label>
                     <RadioGroup 
                       value={donerConfig.item2.sauce} 
                       onValueChange={(sauce) => handleItemSauceChange(2, sauce)}
@@ -577,11 +578,15 @@ export function MenuConfigDialog({ open, onClose, onComplete, menuName }: MenuCo
               {/* Step 3 - Pommes Sauce */}
               {step === 3 && (
                 <div className="space-y-4">
-                  <h3 className="text-lg font-semibold">Pommes-Sauce wählen</h3>
+                  <h3 className="text-lg font-semibold">Pommes-Sauce wählen (optional)</h3>
                   <RadioGroup 
                     value={donerConfig.pommesSauce} 
                     onValueChange={(sauce) => setDonerConfig(prev => ({ ...prev, pommesSauce: sauce }))}
                   >
+                    <div className="flex items-center space-x-2">
+                      <RadioGroupItem value="keine Sauce" id="pommes-keine" />
+                      <Label htmlFor="pommes-keine" className="cursor-pointer">keine Sauce</Label>
+                    </div>
                     <div className="flex items-center space-x-2">
                       <RadioGroupItem value="Ketchup" id="pommes-ketchup" />
                       <Label htmlFor="pommes-ketchup" className="cursor-pointer">Ketchup</Label>

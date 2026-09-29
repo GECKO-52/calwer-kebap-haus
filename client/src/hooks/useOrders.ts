@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect } from 'react';
 import { supabase, isSupabaseConfigured, Order } from '@/lib/supabase';
+import { getDeliveryFee } from '@shared/business';
 
 interface CreateOrderInput {
   customerName: string;
@@ -21,6 +22,7 @@ interface CreateOrderInput {
     extras?: string[];
   }[];
   totalAmount: number;
+  deliveryFee?: number;
 }
 
 // Ab diesem Zeitstempel werden Bestellnummern sequenziell ab 1 vergeben.
@@ -39,7 +41,35 @@ async function nextSequentialOrderNumber(): Promise<string> {
 export function useCreateOrder() {
   return useMutation({
     mutationFn: async (input: CreateOrderInput) => {
-      if (!supabase) throw new Error('Supabase ist nicht konfiguriert');
+      // Supabase versuchen
+      if (isSupabaseConfigured && supabase) {
+        try {
+          return await createOrderViaSupabase(supabase, input);
+        } catch (_e) {
+          console.warn('[useCreateOrder] Supabase fehlgeschlagen, nutze lokale API');
+        }
+      }
+      // Fallback: lokale SQLite-API
+      const localInput = {
+        ...input,
+        items: input.items.map(item => ({
+          ...item,
+          productName: (item as any).productName ?? `Produkt #${item.productId}`,
+        })),
+      };
+      const res = await fetch('/api/orders', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(localInput),
+      });
+      if (!res.ok) throw new Error('Bestellung konnte nicht gespeichert werden');
+      return res.json();
+    },
+  });
+}
+
+async function createOrderViaSupabase(client: NonNullable<typeof import('@/lib/supabase').supabase>, input: CreateOrderInput) {
+      const supabase = client;
 
       // Sequenzielle Bestellnummer (ORD-1, ORD-2, ...)
       const orderNumber = await nextSequentialOrderNumber();
@@ -60,9 +90,9 @@ export function useCreateOrder() {
           deliveryCity: input.deliveryCity,
           deliveryNotes: input.deliveryNotes || null,
           subtotal: input.totalAmount,
-          deliveryFee: 0,
+          deliveryFee: input.deliveryFee ?? getDeliveryFee(input.totalAmount),
           discount: 0,
-          total: input.totalAmount,
+          total: input.totalAmount + (input.deliveryFee ?? getDeliveryFee(input.totalAmount)),
           paymentMethod: input.paymentMethod,
           paymentStatus: 'pending',
         })
@@ -124,23 +154,29 @@ export function useCreateOrder() {
         orderNumber,
         orderId: order.id,
       };
-    },
-  });
 }
 
 export function useOrders() {
   return useQuery({
     queryKey: ['orders'],
     queryFn: async (): Promise<Order[]> => {
-      if (!supabase) return [];
-      const { data, error } = await supabase
-        .from('orders')
-        .select('*')
-        .order('createdAt', { ascending: false });
-
-      if (error) throw error;
-      return data || [];
+      if (isSupabaseConfigured && supabase) {
+        try {
+          const { data, error } = await supabase
+            .from('orders')
+            .select('*')
+            .order('createdAt', { ascending: false });
+          if (!error && data && data.length > 0) return data;
+        } catch (_e) {}
+      }
+      // Fallback: lokale SQLite-API
+      try {
+        const res = await fetch('/api/orders');
+        if (res.ok) return res.json();
+      } catch (_e) {}
+      return [];
     },
+    refetchInterval: 15_000,
   });
 }
 
@@ -154,18 +190,35 @@ export function useOrderItems(orderIds: number[]) {
     queryKey: ['orderItems', sortedIds],
     enabled: sortedIds.length > 0,
     queryFn: async (): Promise<Record<number, OrderItemRow[]>> => {
-      if (!supabase) return {};
-      const { data, error } = await supabase
-        .from('orderItems')
-        .select('*')
-        .in('orderId', sortedIds);
-
-      if (error) throw error;
-      const grouped: Record<number, OrderItemRow[]> = {};
-      (data ?? []).forEach((row: OrderItemRow) => {
-        (grouped[row.orderId] ??= []).push(row);
-      });
-      return grouped;
+      // Supabase versuchen
+      if (isSupabaseConfigured && supabase) {
+        try {
+          const { data, error } = await supabase
+            .from('orderItems')
+            .select('*')
+            .in('orderId', sortedIds);
+          if (!error && data && data.length > 0) {
+            const grouped: Record<number, OrderItemRow[]> = {};
+            data.forEach((row: OrderItemRow) => {
+              (grouped[row.orderId] ??= []).push(row);
+            });
+            return grouped;
+          }
+        } catch (_e) {}
+      }
+      // Fallback: lokale API
+      try {
+        const res = await fetch(`/api/orders/items?orderIds=${sortedIds.join(',')}`);
+        if (res.ok) {
+          const rows: OrderItemRow[] = await res.json();
+          const grouped: Record<number, OrderItemRow[]> = {};
+          rows.forEach(row => {
+            (grouped[row.orderId] ??= []).push(row);
+          });
+          return grouped;
+        }
+      } catch (_e) {}
+      return {};
     },
   });
 }
@@ -207,16 +260,24 @@ export function useUpdateOrderStatus() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async ({ orderId, status }: { orderId: number; status: Order['status'] }) => {
-      if (!supabase) throw new Error('Supabase ist nicht konfiguriert');
-      const { data, error } = await supabase
-        .from('orders')
-        .update({ status })
-        .eq('id', orderId)
-        .select();
-      if (error) throw error;
-      if (!data || data.length === 0) {
-        throw new Error('Status-Änderung wurde von der DB ignoriert (RLS-Policy?). 0 rows betroffen.');
+      // Supabase versuchen
+      if (isSupabaseConfigured && supabase) {
+        try {
+          const { data, error } = await supabase
+            .from('orders')
+            .update({ status })
+            .eq('id', orderId)
+            .select();
+          if (!error && data && data.length > 0) return { success: true };
+        } catch (_e) {}
       }
+      // Fallback: lokale API
+      const res = await fetch(`/api/orders/${orderId}/status`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ status }),
+      });
+      if (!res.ok) throw new Error('Status-Update fehlgeschlagen');
       return { success: true };
     },
     onSuccess: () => {

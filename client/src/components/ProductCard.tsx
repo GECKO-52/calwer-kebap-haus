@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { triggerCartFly } from '@/lib/cartFlight';
 import { getProductImage } from '@/lib/productImages';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Plus, Minus, X, Star, Zap, Info } from 'lucide-react';
@@ -181,11 +182,26 @@ export function ProductCard({ product, index, onAddToCart }: ProductCardProps) {
   return (
     <>
       <motion.div
-        initial={{ opacity: 0, y: 50 }}
+        initial={{ opacity: 0, y: 40 }}
         animate={{ opacity: 1, y: 0 }}
-        transition={{ delay: index * 0.03, type: "spring", stiffness: 120, damping: 15 }}
-        whileHover={{ y: -12, scale: 1.02 }}
-        className="glossy-card rounded-3xl overflow-hidden hover-lift group relative cursor-pointer"
+        transition={{ delay: index * 0.04, duration: 0.6, ease: [0.22, 1, 0.36, 1] }}
+        whileHover={{ y: -8 }}
+        className="overflow-hidden group relative"
+        style={{
+          background: "linear-gradient(145deg, #111111 0%, #0a0a0a 100%)",
+          border: "1px solid rgba(200,169,81,0.12)",
+          transition: "border-color 0.3s, box-shadow 0.4s",
+        }}
+        onMouseEnter={(e) => {
+          const el = e.currentTarget as HTMLDivElement;
+          el.style.borderColor = "rgba(200,169,81,0.5)";
+          el.style.boxShadow = "0 0 30px rgba(200,169,81,0.12), 0 16px 48px rgba(0,0,0,0.6)";
+        }}
+        onMouseLeave={(e) => {
+          const el = e.currentTarget as HTMLDivElement;
+          el.style.borderColor = "rgba(200,169,81,0.12)";
+          el.style.boxShadow = "none";
+        }}
       onClick={() => {
         if (isMenu) {
           setShowMenuConfig(true);
@@ -203,15 +219,17 @@ export function ProductCard({ product, index, onAddToCart }: ProductCardProps) {
       }}
       >
         {/* Premium Badge */}
-        <div className="absolute top-4 right-4 z-10 bg-primary/90 backdrop-blur-sm text-primary-foreground px-3 py-1 rounded-full text-xs font-bold glow-green flex items-center gap-1">
-          <Star className="w-3 h-3 fill-current" />
+        <div className="absolute top-3 right-3 z-10 flex items-center gap-1 px-2.5 py-1 text-[10px] font-bold tracking-[0.2em] uppercase"
+          style={{ background: "rgba(200,169,81,0.12)", border: "1px solid rgba(200,169,81,0.35)", color: "#C8A951", backdropFilter: "blur(8px)" }}>
+          <Star className="w-2.5 h-2.5 fill-current" />
           Premium
         </div>
-        
+
         {/* Points Badge */}
-        <div className="absolute top-4 left-4 z-10 bg-accent/90 backdrop-blur-sm text-accent-foreground px-3 py-1 rounded-full text-xs font-bold glow-orange flex items-center gap-1">
-          <Zap className="w-3 h-3 fill-current" />
-          +{Math.floor(product.basePrice / 100)} Punkte
+        <div className="absolute top-3 left-3 z-10 flex items-center gap-1 px-2.5 py-1 text-[10px] font-bold tracking-[0.15em]"
+          style={{ background: "rgba(0,0,0,0.7)", border: "1px solid rgba(255,255,255,0.08)", color: "rgba(200,169,81,0.8)", backdropFilter: "blur(8px)" }}>
+          <Zap className="w-2.5 h-2.5 fill-current" />
+          +{Math.floor(product.basePrice / 100)} XP
         </div>
         
         {product.imageUrl && (
@@ -226,21 +244,29 @@ export function ProductCard({ product, index, onAddToCart }: ProductCardProps) {
           </div>
         )}
         
-        <div className="p-6">
-          <h3 className="text-2xl font-bold mb-2 text-foreground group-hover:text-primary transition-colors">
+        <div className="p-5">
+          <h3 className="font-bold mb-1 text-white leading-tight" style={{ fontFamily: '"Bebas Neue", "Arial Black", sans-serif', fontSize: "clamp(1.1rem, 2vw, 1.4rem)", letterSpacing: "0.04em" }}>
             {product.name}
           </h3>
-          <p className="text-sm text-muted-foreground mb-4 line-clamp-2">
+          <p className="text-xs mb-4 line-clamp-2" style={{ color: "rgba(255,255,255,0.38)", lineHeight: 1.5 }}>
             {product.description}
           </p>
-          
-          <div className="flex items-center justify-between">
-            <span className="text-3xl font-black text-primary glow-green">
-              {(product.basePrice / 100).toFixed(2)} €
+
+          <div className="flex items-center justify-between gap-2">
+            <span style={{ fontFamily: '"Bebas Neue", sans-serif', fontSize: "1.8rem", color: "#C8A951", letterSpacing: "0.02em", lineHeight: 1 }}>
+              {(product.basePrice / 100).toFixed(2)} <span style={{ fontSize: "1rem", opacity: 0.7 }}>€</span>
             </span>
-            <Button
-              size="sm"
-              className="glossy-button bg-primary hover:bg-primary/90 text-primary-foreground glow-green"
+            <button
+              className="flex items-center justify-center"
+              style={{
+                width: 38, height: 38, borderRadius: "50%",
+                border: "1px solid rgba(200,169,81,0.5)",
+                background: "transparent", color: "#C8A951",
+                transition: "background 0.2s, border-color 0.2s",
+                flexShrink: 0,
+              }}
+              onMouseEnter={(e) => { const b = e.currentTarget; b.style.background = "rgba(200,169,81,0.15)"; b.style.borderColor = "#C8A951"; }}
+              onMouseLeave={(e) => { const b = e.currentTarget; b.style.background = "transparent"; b.style.borderColor = "rgba(200,169,81,0.5)"; }}
               onClick={(e) => {
                 e.stopPropagation();
                 if (isMenu) {
@@ -258,22 +284,15 @@ export function ProductCard({ product, index, onAddToCart }: ProductCardProps) {
                 }
               }}
             >
-              <Plus className="mr-1 h-4 w-4" />
-              Add
-            </Button>
+              <Plus className="h-4 w-4" />
+            </button>
           </div>
-          
+
           {product.hasVariants && !hasExtras && (
-            <div className="mt-3 text-xs text-muted-foreground">
+            <div className="mt-2 text-[10px] tracking-[0.2em] uppercase" style={{ color: "rgba(200,169,81,0.45)" }}>
               ab {(product.basePrice / 100).toFixed(2)} €
             </div>
           )}
-        </div>
-        
-        {/* Schnellansicht Badge */}
-        <div className="absolute bottom-4 right-4 bg-background/80 backdrop-blur-sm px-3 py-1 rounded-full text-xs text-muted-foreground flex items-center gap-1">
-          <Info className="w-3 h-3" />
-          Schnellansicht
         </div>
       </motion.div>
 
@@ -430,7 +449,10 @@ export function ProductCard({ product, index, onAddToCart }: ProductCardProps) {
               <Button
                 size="lg"
                 className="glossy-button bg-primary hover:bg-primary/90 text-primary-foreground glow-green text-lg px-8"
-                onClick={handleAddToCart}
+                onClick={(e) => {
+                  triggerCartFly(e.clientX, e.clientY, getProductImage(product.slug, product.imageUrl));
+                  handleAddToCart();
+                }}
               >
                 <Plus className="mr-2 h-5 w-5" />
                 In den Warenkorb

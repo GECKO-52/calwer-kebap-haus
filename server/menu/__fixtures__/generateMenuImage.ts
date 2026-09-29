@@ -14,35 +14,44 @@ export interface MenuImageFixture {
 const FONT_STACK = "Arial, 'Liberation Sans', 'DejaVu Sans', sans-serif";
 
 export async function generateMenuImage(): Promise<MenuImageFixture> {
+  // Denser, more realistic layout — vision LLMs are noticeably more reliable
+  // on text-heavy menus than on sparse ones. 6 items across 2 categories
+  // mirrors the information density of an actual printed Imbiss card.
   const items = [
     { name: 'Döner Kebap', priceCents: 850 },
-    { name: 'Pizza Margherita', priceCents: 900 },
+    { name: 'Dürüm', priceCents: 950 },
     { name: 'Falafel Teller', priceCents: 950 },
+    { name: 'Pizza Margherita', priceCents: 900 },
+    { name: 'Pizza Salami', priceCents: 1000 },
+    { name: 'Pizza Thunfisch', priceCents: 1100 },
   ];
 
   const formatPrice = (cents: number) =>
     (cents / 100).toFixed(2).replace('.', ',') + ' €';
 
-  const svg = `<svg width="800" height="600" xmlns="http://www.w3.org/2000/svg">
-    <rect width="800" height="600" fill="white"/>
-    <text x="400" y="80" font-family="${FONT_STACK}" font-size="48"
-          font-weight="bold" fill="black" text-anchor="middle">Speisekarte</text>
-    <text x="400" y="140" font-family="${FONT_STACK}" font-size="28"
-          fill="#555" text-anchor="middle">Hauptgerichte</text>
-    ${items
-      .map(
-        (item, i) => `
-      <text x="80" y="${240 + i * 80}" font-family="${FONT_STACK}"
-            font-size="32" fill="black">${item.name}</text>
-      <text x="720" y="${240 + i * 80}" font-family="${FONT_STACK}"
-            font-size="32" fill="black" text-anchor="end">${formatPrice(item.priceCents)}</text>
-    `
-      )
-      .join('')}
+  const row = (y: number, name: string, price: string) => `
+    <text x="90" y="${y}" font-family="${FONT_STACK}" font-size="28" fill="black">${name}</text>
+    <line x1="90" y1="${y + 10}" x2="1000" y2="${y + 10}" stroke="#ddd" stroke-width="1" stroke-dasharray="3,3"/>
+    <text x="1000" y="${y}" font-family="${FONT_STACK}" font-size="28" fill="black" text-anchor="end">${price}</text>`;
+
+  const svg = `<svg width="1080" height="900" xmlns="http://www.w3.org/2000/svg">
+    <rect width="1080" height="900" fill="white"/>
+    <text x="540" y="90" font-family="${FONT_STACK}" font-size="52" font-weight="bold" fill="black" text-anchor="middle">Speisekarte</text>
+    <line x1="340" y1="115" x2="740" y2="115" stroke="black" stroke-width="2"/>
+
+    <text x="90" y="200" font-family="${FONT_STACK}" font-size="32" font-weight="bold" fill="black">Türkische Küche</text>
+    ${row(270, items[0].name, formatPrice(items[0].priceCents))}
+    ${row(330, items[1].name, formatPrice(items[1].priceCents))}
+    ${row(390, items[2].name, formatPrice(items[2].priceCents))}
+
+    <text x="90" y="520" font-family="${FONT_STACK}" font-size="32" font-weight="bold" fill="black">Pizza</text>
+    ${row(590, items[3].name, formatPrice(items[3].priceCents))}
+    ${row(650, items[4].name, formatPrice(items[4].priceCents))}
+    ${row(710, items[5].name, formatPrice(items[5].priceCents))}
   </svg>`;
 
   const buffer = await sharp(Buffer.from(svg))
-    .resize(1024, null, { fit: 'inside', withoutEnlargement: true })
+    .resize(1080, null, { fit: 'inside', withoutEnlargement: false })
     .png({ quality: 90 })
     .toBuffer();
 

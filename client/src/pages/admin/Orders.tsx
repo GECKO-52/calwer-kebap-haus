@@ -1,4 +1,5 @@
 import { useOrders, useOrderItems, useUpdateOrderStatus, useRealtimeOrders } from '@/hooks/useOrders';
+import { useNewOrderAlert } from '@/hooks/useNewOrderAlert';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import {
@@ -62,6 +63,7 @@ export function Orders() {
   const { data: orders, isLoading } = useOrders();
   const updateStatus = useUpdateOrderStatus();
   useRealtimeOrders();
+  useNewOrderAlert(orders);
   const [filter, setFilter] = useState<Status | 'all'>('all');
 
   // Auto-Transition Timer pro Order. Cleanup bei Unmount.

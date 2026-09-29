@@ -22,29 +22,56 @@ export default function PrintOrder() {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!Number.isFinite(orderId) || !supabase) {
+    if (!Number.isFinite(orderId)) {
       setError('Ungültige Bestellung');
       return;
     }
     let cancelled = false;
     (async () => {
-      const [{ data: o, error: oErr }, { data: it, error: iErr }] = await Promise.all([
-        supabase!.from('orders').select('*').eq('id', orderId).single(),
-        supabase!.from('orderItems').select('*').eq('orderId', orderId),
-      ]);
-      if (cancelled) return;
-      if (oErr || !o) { setError('Bestellung nicht gefunden'); return; }
-      if (iErr) { setError('Artikel konnten nicht geladen werden'); return; }
+      let orderData: Order | null = null;
+      let itemsData: OrderItemRow[] = [];
 
-      const scanUrl = `${window.location.origin}/scan/${orderId}`;
+      // Supabase versuchen
+      if (supabase) {
+        try {
+          const [{ data: o, error: oErr }, { data: it }] = await Promise.all([
+            supabase.from('orders').select('*').eq('id', orderId).single(),
+            supabase.from('orderItems').select('*').eq('orderId', orderId),
+          ]);
+          if (!oErr && o) {
+            orderData = o as Order;
+            itemsData = (it ?? []) as OrderItemRow[];
+          }
+        } catch (_e) {}
+      }
+
+      // Fallback: lokale API
+      if (!orderData) {
+        try {
+          const res = await fetch(`/api/orders/track/${orderId}`);
+          if (res.ok) {
+            const data = await res.json();
+            orderData = data as Order;
+            itemsData = data.items ?? [];
+          }
+        } catch (_e) {}
+      }
+
+      if (cancelled) return;
+      if (!orderData) { setError('Bestellung nicht gefunden'); return; }
+
+      const publicBase =
+        (import.meta.env.VITE_PUBLIC_BASE_URL as string | undefined) ??
+        `${window.location.protocol}//${window.location.host}`;
+      const scanUrl = `${publicBase}/scan/${orderId}`;
       const dataUrl = await QRCode.toDataURL(scanUrl, {
         margin: 1,
         width: 360,
         errorCorrectionLevel: 'M',
       });
       if (cancelled) return;
-      setOrder(o as Order);
-      setItems((it ?? []) as OrderItemRow[]);
+      setOrder(orderData);
+      setItems(itemsData);
       setQrDataUrl(dataUrl);
     })();
     return () => { cancelled = true; };

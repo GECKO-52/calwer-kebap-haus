@@ -627,3 +627,9 @@
   .receipt, .receipt * { visibility: visible !important; }
   .receipt { position: absolute; left: 0; top: 0; width: 80mm; }
 }
+
+/* Global shimmer animation for CTA buttons */
+@keyframes shimmer {
+  0% { background-position: 200% center; }
+  100% { background-position: -200% center; }
+}

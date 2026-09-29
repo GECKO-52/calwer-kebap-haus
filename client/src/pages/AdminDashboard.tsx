@@ -1,5 +1,6 @@
-import { useState } from 'react';
-import { trpc } from '@/lib/trpc';
+import { useState, useEffect } from 'react';
+import { useOrders, useUpdateOrderStatus, useRealtimeOrders } from '@/hooks/useOrders';
+import { useQueryClient } from '@tanstack/react-query';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
@@ -35,23 +36,61 @@ const statusConfig: Record<OrderStatus, { label: string; color: string; icon: an
   cancelled: { label: 'Storniert', color: 'bg-red-500', icon: XCircle },
 };
 
+const ADMIN_PIN = '1234';
+
 export default function AdminDashboard() {
   const [, setLocation] = useLocation();
+  const [isAuthenticated, setIsAuthenticated] = useState(false);
+  const [pinInput, setPinInput] = useState('');
+  const [pinError, setPinError] = useState(false);
   const [selectedStatus, setSelectedStatus] = useState<OrderStatus | 'all'>('all');
-  
-  const { data: orders, isLoading, refetch } = trpc.orders.list.useQuery(undefined, {
-    refetchInterval: 10000, // Refetch every 10 seconds
-  });
+  const queryClient = useQueryClient();
+  const { data: orders, isLoading } = useOrders();
+  const updateStatusMutation = useUpdateOrderStatus();
+  useRealtimeOrders();
 
-  const updateStatusMutation = trpc.orders.updateStatus.useMutation({
-    onSuccess: () => {
-      toast.success('Status aktualisiert');
-      refetch();
-    },
-    onError: (error: any) => {
-      toast.error('Fehler beim Aktualisieren: ' + error.message);
-    },
-  });
+  useEffect(() => {
+    if (sessionStorage.getItem('admin_auth') === 'true') {
+      setIsAuthenticated(true);
+    }
+  }, []);
+
+  const handlePinSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (pinInput === ADMIN_PIN) {
+      sessionStorage.setItem('admin_auth', 'true');
+      setIsAuthenticated(true);
+      setPinError(false);
+    } else {
+      setPinError(true);
+      setPinInput('');
+    }
+  };
+
+  if (!isAuthenticated) {
+    return (
+      <div className="min-h-screen bg-background flex items-center justify-center p-4">
+        <Card className="p-8 w-full max-w-sm glossy-card">
+          <h2 className="text-2xl font-bold mb-6 text-center">Admin-Bereich</h2>
+          <form onSubmit={handlePinSubmit} className="space-y-4">
+            <div>
+              <label className="block text-sm font-medium mb-2">PIN eingeben</label>
+              <input
+                type="password"
+                value={pinInput}
+                onChange={(e) => setPinInput(e.target.value)}
+                className="w-full px-3 py-2 rounded-lg border border-border bg-background text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
+                placeholder="••••"
+                autoFocus
+              />
+              {pinError && <p className="text-sm text-destructive mt-1">Falscher PIN</p>}
+            </div>
+            <Button type="submit" className="w-full">Anmelden</Button>
+          </form>
+        </Card>
+      </div>
+    );
+  }
 
   const filteredOrders = orders?.filter(order => 
     selectedStatus === 'all' || order.status === selectedStatus
@@ -66,7 +105,18 @@ export default function AdminDashboard() {
   const todayRevenue = todayOrders?.reduce((sum, order) => sum + order.total, 0) || 0;
 
   const handleStatusChange = (orderId: number, newStatus: OrderStatus) => {
-    updateStatusMutation.mutate({ orderId, status: newStatus });
+    updateStatusMutation.mutate(
+      { orderId, status: newStatus },
+      {
+        onSuccess: () => {
+          toast.success('Status aktualisiert');
+          queryClient.invalidateQueries({ queryKey: ['orders'] });
+        },
+        onError: (error: any) => {
+          toast.error('Fehler beim Aktualisieren: ' + error.message);
+        },
+      }
+    );
   };
 
   if (isLoading) {

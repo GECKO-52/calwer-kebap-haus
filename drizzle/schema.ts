@@ -114,3 +114,24 @@ export const orderItems = mysqlTable("orderItems", {
 
 export type OrderItem = typeof orderItems.$inferSelect;
 export type InsertOrderItem = typeof orderItems.$inferInsert;
+
+/**
+ * Gamification — Döner-Quest XP & Tiers
+ */
+export const tierEnum = ["hungrig", "kenner", "stammgast", "usta", "ehrengast"] as const;
+
+export const userGamification = mysqlTable("userGamification", {
+  id: int("id").autoincrement().primaryKey(),
+  phoneHash: varchar("phoneHash", { length: 64 }).notNull().unique(),
+  currentXp: int("currentXp").default(0).notNull(),
+  tierLevel: mysqlEnum("tierLevel", tierEnum).default("hungrig").notNull(),
+  totalOrders: int("totalOrders").default(0).notNull(),
+  streakWeeks: int("streakWeeks").default(0).notNull(),
+  lastOrderAt: timestamp("lastOrderAt"),
+  unlockedAchievements: json("unlockedAchievements").$type<string[]>().default([]),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+});
+
+export type UserGamification = typeof userGamification.$inferSelect;
+export type InsertUserGamification = typeof userGamification.$inferInsert;

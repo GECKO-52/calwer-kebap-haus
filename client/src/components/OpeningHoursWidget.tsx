@@ -65,10 +65,11 @@ export default function OpeningHoursWidget() {
         {isVisible && (
           <motion.button
             onClick={() => setShowModal(true)}
-            className="fixed top-6 right-6 z-50 flex items-center gap-2 px-4 py-2 rounded-full shadow-lg cursor-pointer hover-lift"
+            className="fixed top-2 right-2 sm:top-6 sm:right-6 z-50 flex items-center gap-1.5 sm:gap-2 px-3 py-1.5 sm:px-4 sm:py-2 rounded-full shadow-lg cursor-pointer hover-lift"
             style={{
-              background: isOpen 
-                ? 'rgba(34, 197, 94, 0.25)' 
+              marginTop: 'env(safe-area-inset-top, 0px)',
+              background: isOpen
+                ? 'rgba(34, 197, 94, 0.25)'
                 : 'rgba(239, 68, 68, 0.25)',
               backdropFilter: 'blur(12px)',
               WebkitBackdropFilter: 'blur(12px)',
@@ -86,10 +87,10 @@ export default function OpeningHoursWidget() {
             whileHover={{ scale: 1.05 }}
             whileTap={{ scale: 0.95 }}
           >
-            <div className={`w-2 h-2 rounded-full ${isOpen ? 'bg-green-400' : 'bg-red-400'} animate-pulse`} />
-            <Clock className={`h-4 w-4 ${isOpen ? 'text-green-400' : 'text-red-400'}`} />
-            <span className="text-sm font-semibold text-white">
-              {isOpen ? `GEÖFFNET bis ${closingTime}` : 'GESCHLOSSEN'}
+            <div className={`w-1.5 h-1.5 sm:w-2 sm:h-2 rounded-full ${isOpen ? 'bg-green-400' : 'bg-red-400'} animate-pulse`} />
+            <Clock className={`h-3 w-3 sm:h-4 sm:w-4 ${isOpen ? 'text-green-400' : 'text-red-400'}`} />
+            <span className="text-xs sm:text-sm font-semibold text-white">
+              {isOpen ? `Offen bis ${closingTime}` : 'Geschlossen'}
             </span>
           </motion.button>
         )}

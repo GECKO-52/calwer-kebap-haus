@@ -1,10 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useLocation, useRoute } from 'wouter';
 import { supabase, type Order } from '@/lib/supabase';
 import type { OrderItemRow } from '@/hooks/useOrders';
 import { Button } from '@/components/ui/button';
 import { FahrerShell } from '@/components/fahrer/FahrerShell';
-import { CheckCircle2, Phone, Loader2, AlertTriangle, Navigation } from 'lucide-react';
+import { CheckCircle2, Phone, Loader2, AlertTriangle, Navigation, MapPin } from 'lucide-react';
 
 const SHOP_ADDRESS = 'Inselgasse 3, 75365 Calw, Germany';
 
@@ -18,6 +18,8 @@ export default function FahrerLieferung() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [delivering, setDelivering] = useState(false);
+  const [gpsStatus, setGpsStatus] = useState<'idle' | 'tracking' | 'denied'>('idle');
+  const watchIdRef = useRef<number | null>(null);
 
   useEffect(() => {
     if (!Number.isFinite(orderId) || !supabase) {
@@ -39,6 +41,41 @@ export default function FahrerLieferung() {
     })();
     return () => { cancelled = true; };
   }, [orderId]);
+
+  // GPS live tracking — sendet Position an Admin wenn Status "delivering"
+  useEffect(() => {
+    if (!order || order.status !== 'delivering') return;
+    if (!navigator.geolocation) return;
+
+    const sendPos = (pos: GeolocationPosition) => {
+      setGpsStatus('tracking');
+      fetch('/api/fahrer/location', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          orderId,
+          orderNumber: order.orderNumber,
+          lat: pos.coords.latitude,
+          lng: pos.coords.longitude,
+          customerName: order.customerName,
+          deliveryAddress: `${order.deliveryStreet} ${order.deliveryHouseNumber}, ${order.deliveryPostalCode} ${order.deliveryCity}`,
+        }),
+      }).catch(() => {});
+    };
+
+    watchIdRef.current = navigator.geolocation.watchPosition(
+      sendPos,
+      () => setGpsStatus('denied'),
+      { enableHighAccuracy: true, maximumAge: 15_000 },
+    );
+
+    return () => {
+      if (watchIdRef.current !== null) {
+        navigator.geolocation.clearWatch(watchIdRef.current);
+        watchIdRef.current = null;
+      }
+    };
+  }, [orderId, order?.status, order?.orderNumber, order?.customerName]);
 
   async function markDelivered() {
     if (!supabase || !order) return;
@@ -107,6 +144,18 @@ export default function FahrerLieferung() {
             <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
             Status: {isDelivered ? 'Geliefert ✓' : order.status === 'delivering' ? 'Unterwegs' : order.status}
           </div>
+          {gpsStatus === 'tracking' && (
+            <div className="mt-1 inline-flex items-center gap-1.5 text-xs text-blue-300">
+              <MapPin className="w-3 h-3 animate-pulse" />
+              GPS wird übertragen
+            </div>
+          )}
+          {gpsStatus === 'denied' && (
+            <div className="mt-1 inline-flex items-center gap-1.5 text-xs text-amber-400">
+              <MapPin className="w-3 h-3" />
+              GPS nicht verfügbar
+            </div>
+          )}
         </div>
 
         {/* Kunde + Adresse */}

@@ -83,22 +83,22 @@ export function Analytics() {
 
       <div className="grid md:grid-cols-4 gap-4">
         <Card className="p-5 bg-white/[0.02] border-white/10">
-          <BarChart3 className="w-4 h-4 text-cyan-400 mb-3" />
+          <BarChart3 className="w-4 h-4 text-[#C8A951] mb-3" />
           <div className="text-2xl font-semibold tabular-nums">{formatEuro(revenue7d)}</div>
           <div className="text-xs text-white/40 mt-1">Umsatz 7 Tage</div>
         </Card>
         <Card className="p-5 bg-white/[0.02] border-white/10">
-          <TrendingUp className="w-4 h-4 text-cyan-400 mb-3" />
+          <TrendingUp className="w-4 h-4 text-[#C8A951] mb-3" />
           <div className="text-2xl font-semibold tabular-nums">{formatEuro(avgOrderCents)}</div>
           <div className="text-xs text-white/40 mt-1">Ø Bestellwert</div>
         </Card>
         <Card className="p-5 bg-white/[0.02] border-white/10">
-          <Users className="w-4 h-4 text-cyan-400 mb-3" />
+          <Users className="w-4 h-4 text-[#C8A951] mb-3" />
           <div className="text-2xl font-semibold tabular-nums">{uniquePhones}</div>
           <div className="text-xs text-white/40 mt-1">Einzigartige Kunden (gesamt)</div>
         </Card>
         <Card className="p-5 bg-white/[0.02] border-white/10">
-          <Clock className="w-4 h-4 text-cyan-400 mb-3" />
+          <Clock className="w-4 h-4 text-[#C8A951] mb-3" />
           <div className="text-2xl font-semibold tabular-nums">
             {peakCell && peakCell.count > 0
               ? `${WEEKDAYS[(new Date().getDay() - (6 - peakCell.d) + 7) % 7]} ${peakCell.h}:00`
@@ -116,7 +116,7 @@ export function Analytics() {
         <div className="flex items-center justify-between mb-4">
           <div>
             <h3 className="text-sm font-semibold flex items-center gap-2">
-              <Flame className="w-3.5 h-3.5 text-orange-400" />
+              <Flame className="w-3.5 h-3.5 text-[#C8A951]" />
               Umsatz-Heatmap · letzte 7 Tage
             </h3>
             <p className="text-[10px] text-white/40 mt-0.5">
@@ -168,7 +168,7 @@ export function Analytics() {
                         cell.count === 0
                           ? undefined
                           : {
-                              backgroundColor: `rgba(16, 185, 129, ${0.15 + intensity * 0.75})`,
+                              backgroundColor: `rgba(200, 169, 81, ${0.12 + intensity * 0.7})`,
                             }
                       }
                     />
@@ -204,7 +204,7 @@ export function Analytics() {
                           initial={{ width: 0 }}
                           animate={{ width: `${pct}%` }}
                           transition={{ duration: 0.6, ease: [0.22, 1, 0.36, 1] }}
-                          className="h-full bg-gradient-to-r from-cyan-500 to-cyan-400"
+                          style={{ background: 'linear-gradient(to right, rgba(200,169,81,0.6), #C8A951)' }}
                         />
                       </div>
                     </div>
@@ -242,12 +242,12 @@ export function Analytics() {
         </Card>
       </div>
 
-      <Card className="p-5 bg-cyan-500/5 border-cyan-500/20">
+      <Card className="p-5 border-[rgba(200,169,81,0.2)]" style={{ background: 'rgba(200,169,81,0.04)' }}>
         <div className="flex items-start gap-3">
-          <AlertCircle className="w-5 h-5 text-cyan-300 shrink-0 mt-0.5" />
+          <AlertCircle className="w-5 h-5 text-[#C8A951] shrink-0 mt-0.5" />
           <div>
-            <p className="text-sm font-medium text-cyan-100 mb-1">Phase 2 — Conversion-Tracking</p>
-            <p className="text-xs text-cyan-100/70">
+            <p className="text-sm font-medium text-[#C8A951] mb-1">Phase 2 — Conversion-Tracking</p>
+            <p className="text-xs text-white/50">
               Zuordnung „QR-Scan → Bestellung" via Session-Cookie, Kohorten, GA4/Meta-Pixel-
               Integration pro Tenant.
             </p>
