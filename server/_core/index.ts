@@ -266,9 +266,11 @@ async function startServer() {
     res.json({ role: res.locals.staffRole });
   });
 
-  app.get("/api/orders", requireStaffFromEnv(), (_req, res) => {
+  app.get("/api/orders", requireStaffFromEnv(), (req, res) => {
     try {
-      res.json(getAllOrders());
+      // Testbestellungen nur auf ausdrücklichen Wunsch (?includeTest=1)
+      const includeTest = req.query.includeTest === '1';
+      res.json(getAllOrders().filter(o => includeTest || !o.orderNumber.startsWith('TEST-')));
     } catch (e) {
       logger.error({ err: e }, "Error fetching orders");
       res.json([]);
@@ -312,8 +314,11 @@ async function startServer() {
         totalAmount: checked.subtotal,   // vom Server berechnet
         deliveryFee: checked.deliveryFee, // vom Server berechnet
       };
-      const result = createOrder(input);
+      // Testmodus: echte Speicherung, aber keine Küchen-Nachricht und kein Bondruck.
+      const sideEffects = process.env.ORDER_SIDE_EFFECTS !== 'off';
+      const result = createOrder(input, { test: !sideEffects });
 
+      if (sideEffects) {
       const notification = buildNotificationMessage(input, result.orderNumber);
       notifyOwner(notification).catch(err =>
         logger.warn({ err }, "Order notification failed (non-blocking)")
@@ -338,6 +343,9 @@ async function startServer() {
         })),
         notes: input.deliveryNotes,
       });
+      } else {
+        logger.info({ orderNumber: result.orderNumber }, "Testbestellung – Seiteneffekte aus (ORDER_SIDE_EFFECTS=off)");
+      }
 
       const body = {
         success: true,
