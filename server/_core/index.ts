@@ -43,6 +43,8 @@ import { requireStaffFromEnv, requireAdminRoleFromEnv, resolveStaffRole, staffOp
 import { registerSettingsRoutes } from "../settings.route";
 import { OrderInputSchema, ORDER_ERROR, validateOrder } from "../../shared/order-validation";
 import { createDeliveryChecker } from "../delivery";
+import { registerVoiceTools } from "../voice/tools";
+import { toPublicConfig } from "../../shared/settings";
 import { z } from "zod";
 import { createFileSettingsStore } from "../settings-store";
 import { mountMenu } from "../menu";
@@ -309,9 +311,10 @@ async function startServer() {
     }
   });
 
-  app.post("/api/orders", async (req, res) => {
+  // Eine Bestell-Pipeline für Website UND Telefon-Agent (gleiche Prüfung, gleicher Bon)
+  async function placeOrder(rawBody: unknown, source: 'web' | 'phone', res: express.Response) {
     try {
-      const parsedInput = OrderInputSchema.safeParse(req.body);
+      const parsedInput = OrderInputSchema.safeParse(rawBody);
       if (!parsedInput.success) {
         return res.status(400).json({
           error: 'Bitte Eingaben prüfen',
@@ -368,7 +371,7 @@ async function startServer() {
       };
       // Testmodus: echte Speicherung, aber keine Küchen-Nachricht und kein Bondruck.
       const sideEffects = process.env.ORDER_SIDE_EFFECTS !== 'off';
-      const result = createOrder(input, { test: !sideEffects });
+      const result = createOrder({ ...input, source }, { test: !sideEffects });
 
       if (sideEffects) {
         const notification = buildNotificationMessage(input, result.orderNumber);
@@ -417,6 +420,17 @@ async function startServer() {
       logger.error({ err: e }, "Error creating order");
       res.status(500).json({ error: 'Bestellung konnte nicht gespeichert werden' });
     }
+  }
+
+  app.post("/api/orders", (req, res) => placeOrder(req.body, 'web', res));
+
+  // Telefon-Agent (ElevenLabs Server-Tools). Eigener Token, darf nur diese Endpunkte.
+  registerVoiceTools(app, {
+    auth: staffOptsFromEnv(),
+    loadProducts,
+    placeOrder: (body, res) => placeOrder(body, 'phone', res),
+    checkDelivery: (a) => checkDelivery(a, settingsStore.get().settings.maxRouteKm),
+    publicConfig: () => toPublicConfig(settingsStore.get().settings, 'voice'),
   });
 
   app.get("/api/orders/track/:ref", (req, res) => {
