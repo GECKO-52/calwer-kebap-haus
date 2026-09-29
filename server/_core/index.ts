@@ -40,6 +40,8 @@ import {
 import { createQrStoreFromEnv, registerQrRoutes } from "../qr";
 import { mountAdmin } from "../admin";
 import { requireStaffFromEnv, requireAdminRoleFromEnv, resolveStaffRole, staffOptsFromEnv } from "../admin/staff";
+import { registerSettingsRoutes } from "../settings.route";
+import { createFileSettingsStore } from "../settings-store";
 import { mountMenu } from "../menu";
 import { mountVoice } from "../voice";
 import { notifyOwner } from "./notification";
@@ -248,6 +250,8 @@ async function startServer() {
   });
   
   // ── Lokale Order-API (SQLite-Fallback wenn Supabase nicht verfügbar) ──────
+  registerSettingsRoutes(app, createFileSettingsStore(), staffOptsFromEnv());
+
   app.get("/api/staff/session", requireStaffFromEnv(), (_req, res) => {
     res.json({ role: res.locals.staffRole });
   });
