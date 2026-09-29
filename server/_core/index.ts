@@ -42,6 +42,8 @@ import { mountAdmin } from "../admin";
 import { requireStaffFromEnv, requireAdminRoleFromEnv, resolveStaffRole, staffOptsFromEnv } from "../admin/staff";
 import { registerSettingsRoutes } from "../settings.route";
 import { OrderInputSchema, ORDER_ERROR, validateOrder } from "../../shared/order-validation";
+import { createDeliveryChecker } from "../delivery";
+import { z } from "zod";
 import { createFileSettingsStore } from "../settings-store";
 import { mountMenu } from "../menu";
 import { mountVoice } from "../voice";
@@ -258,6 +260,21 @@ async function startServer() {
   const settingsStore = createFileSettingsStore();
   registerSettingsRoutes(app, settingsStore, staffOptsFromEnv());
 
+  // Liefergebiet nach Fahrstrecke (ORS). Öffentlich, aber vom globalen /api-Rate-Limit gedeckt.
+  const checkDelivery = createDeliveryChecker();
+  const AddressSchema = z.object({
+    street: z.string().trim().min(1).max(120),
+    houseNumber: z.string().trim().min(1).max(20),
+    postalCode: z.string().trim().regex(/^\d{5}$/),
+    city: z.string().trim().min(1).max(80),
+  });
+  app.post("/api/delivery/check", async (req, res) => {
+    const parsed = AddressSchema.safeParse(req.body);
+    if (!parsed.success) return res.status(400).json({ error: 'Adresse unvollständig', code: ORDER_ERROR.INVALID_INPUT });
+    res.set('Cache-Control', 'no-store');
+    res.json(await checkDelivery(parsed.data, settingsStore.get().settings.maxRouteKm));
+  });
+
   // Idempotenz: gleicher Schlüssel innerhalb 24 h → gleiche Antwort, keine Doppelbestellung
   const idempotency = new Map<string, { at: number; body: unknown }>();
   const IDEMPOTENCY_TTL_MS = 24 * 60 * 60 * 1000;
@@ -299,10 +316,26 @@ async function startServer() {
         id: Number(p.id), name: p.name, basePrice: Number(p.basePrice),
         isAvailable: p.isAvailable !== false && p.isAvailable !== 0, variants: p.variants ?? null,
       }]));
-      const checked = validateOrder(parsedInput.data, catalog, settingsStore.get().settings);
+      const shop = settingsStore.get().settings;
+      const checked = validateOrder(parsedInput.data, catalog, shop);
       if (!checked.ok) {
         logger.warn({ code: checked.code, details: checked.details }, "Order rejected by server validation");
         return res.status(checked.status).json({ error: checked.message, code: checked.code, details: checked.details });
+      }
+      if (parsedInput.data.orderType === 'delivery') {
+        const d = parsedInput.data;
+        const area = await checkDelivery(
+          { street: d.deliveryStreet, houseNumber: d.deliveryHouseNumber, postalCode: d.deliveryPostalCode, city: d.deliveryCity },
+          shop.maxRouteKm,
+        );
+        if (!area.deliverable) {
+          return res.status(409).json({
+            error: `Diese Adresse liegt ${area.routeKm} km entfernt – wir liefern bis ${area.maxRouteKm} km. Abholung ist möglich.`,
+            code: ORDER_ERROR.OUTSIDE_DELIVERY_AREA,
+            details: { routeKm: area.routeKm, maxRouteKm: area.maxRouteKm },
+          });
+        }
+        if (!area.verified) logger.info({ reason: area.reason }, "Lieferentfernung ungeprüft – Bestellung angenommen");
       }
 
       const input: CreateOrderInput = {
