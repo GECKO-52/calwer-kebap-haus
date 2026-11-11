@@ -1,8 +1,9 @@
 import path from 'path'
 import fs from 'fs'
 import type { Deal } from '../shared/deals'
+import { resolveDataDir } from './_core/data-dir'
 
-const DATA_DIR = path.join(process.cwd(), 'data')
+const DATA_DIR = resolveDataDir()
 if (!fs.existsSync(DATA_DIR)) fs.mkdirSync(DATA_DIR, { recursive: true })
 
 const DEALS_FILE = path.join(DATA_DIR, 'deals.json')

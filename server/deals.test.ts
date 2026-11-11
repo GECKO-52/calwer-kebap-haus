@@ -9,8 +9,9 @@ import {
   localDealsGetById,
 } from './deals-local'
 import type { Deal } from '../shared/deals'
+import { resolveDataDir } from './_core/data-dir'
 
-const DATA_DIR = path.join(process.cwd(), 'data')
+const DATA_DIR = resolveDataDir()
 const DEALS_FILE = path.join(DATA_DIR, 'deals.json')
 
 const testDeal: Deal = {
