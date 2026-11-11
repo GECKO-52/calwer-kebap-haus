@@ -1,0 +1,42 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  supply-chain-gate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+
+      # Reproduzierbarer Install — bricht ab, wenn package.json und
+      # pnpm-lock.yaml nicht übereinstimmen (P0-5 Phase 5).
+      - name: Install (frozen lockfile)
+        run: pnpm install --frozen-lockfile
+
+      - name: Typecheck
+        run: pnpm run check
+
+      - name: Tests
+        run: pnpm run test
+
+      - name: Production build
+        run: pnpm run build
+
+      # Critical production vulnerability → FAIL. High → FAIL, es sei denn es
+      # existiert eine begründete, befristete Ausnahme (P0-5 Phase 9). Aktuell
+      # keine Ausnahmen definiert, da 0 kritische/hohe Funde zum Zeitpunkt
+      # dieses Gates (siehe P0-5-Evidence-Matrix, 10.11.2026).
+      - name: Dependency audit (prod, fail on critical/high)
+        run: pnpm audit --prod --audit-level=high

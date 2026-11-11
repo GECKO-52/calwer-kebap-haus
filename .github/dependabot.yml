@@ -1,0 +1,22 @@
+version: 2
+updates:
+  - package-ecosystem: "npm" # erkennt pnpm-lock.yaml automatisch
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 10
+    groups:
+      patch-and-minor:
+        patterns: ["*"]
+        update-types: ["patch", "minor"]
+      security:
+        applies-to: "security-updates"
+        patterns: ["*"]
+    # Major-Updates werden bewusst NICHT gruppiert — jede kommt als eigene PR
+    # und wird nie automatisch gemergt (kein Auto-Merge-Workflow konfiguriert),
+    # damit sie einzeln manuell entschieden wird (P0-5 Phase 10).
+
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
