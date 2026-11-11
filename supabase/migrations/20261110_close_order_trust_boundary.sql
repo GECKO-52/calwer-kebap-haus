@@ -47,6 +47,13 @@ END $$;
 -- GET /api/gamification/status/:phoneHash (service_role, serverseitig).
 DROP POLICY IF EXISTS "anon_read_own" ON "userGamification";
 
+-- Bug gefunden bei der Migrations-Review (G1): 20260416_gamification.sql legt bereits
+-- eine Policy namens "service_role_all" an — aber als `FOR ALL USING (true)` OHNE
+-- Rollen-Check. Ohne dieses DROP würde der IF-NOT-EXISTS-Guard unten nur den NAMEN
+-- prüfen, die falsche (für jede Rolle gültige) Alt-Policy stehen lassen und den
+-- eigentlichen Fix stillschweigend überspringen.
+DROP POLICY IF EXISTS "service_role_all" ON "userGamification";
+
 DO $$ BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE tablename = 'userGamification' AND policyname = 'service_role_all') THEN
     CREATE POLICY "service_role_all" ON "userGamification" FOR ALL USING (auth.role() = 'service_role') WITH CHECK (auth.role() = 'service_role');
