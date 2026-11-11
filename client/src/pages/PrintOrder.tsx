@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { staffFetch } from '@/lib/staffFetch';
 import { useRoute } from 'wouter';
 import QRCode from 'qrcode';
-import { supabase, type Order } from '@/lib/supabase';
+import { type Order } from '@/lib/supabase';
 import type { OrderItemRow } from '@/hooks/useOrders';
 import { OrderReceipt } from '@/components/admin/OrderReceipt';
 
@@ -10,8 +10,8 @@ import { OrderReceipt } from '@/components/admin/OrderReceipt';
  * Druck-Seite für einen Bon. Lädt Order + Items, generiert QR-Code,
  * triggert window.print() automatisch sobald alles geladen ist.
  *
- * Public-Route: kein PIN-Gate. Wer die Order-ID kennt sieht den Bon.
- * (Akzeptabel für Single-Restaurant lokal; signierter Print-Token später.)
+ * Nur per Admin-Token (sessionStorage, geteilt über window.open aus dem
+ * Admin-Dashboard) — kein direkter DB-Zugriff mehr (P0-2, 2026-11-10).
  */
 export default function PrintOrder() {
   const [match, params] = useRoute('/print/order/:id');
@@ -29,42 +29,27 @@ export default function PrintOrder() {
     }
     let cancelled = false;
     (async () => {
-      let orderData: Order | null = null;
+      let orderData: (Order & { scanToken?: string }) | null = null;
       let itemsData: OrderItemRow[] = [];
 
-      // Supabase versuchen
-      if (supabase) {
-        try {
-          const [{ data: o, error: oErr }, { data: it }] = await Promise.all([
-            supabase.from('orders').select('*').eq('id', orderId).single(),
-            supabase.from('orderItems').select('*').eq('orderId', orderId),
-          ]);
-          if (!oErr && o) {
-            orderData = o as Order;
-            itemsData = (it ?? []) as OrderItemRow[];
-          }
-        } catch (_e) {}
-      }
-
-      // Fallback: lokale API
-      if (!orderData) {
-        try {
-          const res = await staffFetch(`/api/orders/track/${orderId}`);
-          if (res.ok) {
-            const data = await res.json();
-            orderData = data as Order;
-            itemsData = data.items ?? [];
-          }
-        } catch (_e) {}
-      }
+      try {
+        const res = await staffFetch(`/api/orders/track/${orderId}`);
+        if (res.ok) {
+          const data = await res.json();
+          orderData = data as Order & { scanToken?: string };
+          itemsData = data.items ?? [];
+        }
+      } catch (_e) {}
 
       if (cancelled) return;
       if (!orderData) { setError('Bestellung nicht gefunden'); return; }
+      if (!orderData.scanToken) { setError('Kein Scan-Token für diese Bestellung (alte Testdaten?)'); return; }
 
       const publicBase =
         (import.meta.env.VITE_PUBLIC_BASE_URL as string | undefined) ??
         `${window.location.protocol}//${window.location.host}`;
-      const scanUrl = `${publicBase}/scan/${orderId}`;
+      // scanToken statt orderId — eine ID ist erratbar/durchzählbar, der Token nicht (P0-1).
+      const scanUrl = `${publicBase}/scan/${orderData.scanToken}`;
       const dataUrl = await QRCode.toDataURL(scanUrl, {
         margin: 1,
         width: 360,

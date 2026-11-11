@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { DriverGate } from '@/components/fahrer/DriverGate';
 import { useLocation, useRoute } from 'wouter';
-import { supabase, type Order } from '@/lib/supabase';
+import { type Order } from '@/lib/supabase';
+import { staffFetch } from '@/lib/staffFetch';
 import type { OrderItemRow } from '@/hooks/useOrders';
 import { Button } from '@/components/ui/button';
 import { FahrerShell } from '@/components/fahrer/FahrerShell';
@@ -23,22 +24,25 @@ function FahrerLieferungInner() {
   const watchIdRef = useRef<number | null>(null);
 
   useEffect(() => {
-    if (!Number.isFinite(orderId) || !supabase) {
+    if (!Number.isFinite(orderId)) {
       setError('Ungültige Bestellung');
       setLoading(false);
       return;
     }
     let cancelled = false;
     (async () => {
-      const [{ data: o, error: oErr }, { data: it }] = await Promise.all([
-        supabase!.from('orders').select('*').eq('id', orderId).single(),
-        supabase!.from('orderItems').select('*').eq('orderId', orderId),
-      ]);
-      if (cancelled) return;
-      if (oErr || !o) { setError('Bestellung nicht gefunden'); setLoading(false); return; }
-      setOrder(o as Order);
-      setItems((it ?? []) as OrderItemRow[]);
-      setLoading(false);
+      try {
+        const res = await staffFetch(`/api/orders/track/${orderId}`);
+        if (cancelled) return;
+        if (!res.ok) { setError('Bestellung nicht gefunden'); setLoading(false); return; }
+        const { items: it, ...o } = await res.json();
+        setOrder(o as Order);
+        setItems((it ?? []) as OrderItemRow[]);
+      } catch (_e) {
+        if (!cancelled) setError('Bestellung nicht gefunden');
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
     })();
     return () => { cancelled = true; };
   }, [orderId]);
@@ -79,20 +83,24 @@ function FahrerLieferungInner() {
   }, [orderId, order?.status, order?.orderNumber, order?.customerName]);
 
   async function markDelivered() {
-    if (!supabase || !order) return;
+    if (!order) return;
     setDelivering(true);
-    const { data, error: e } = await supabase
-      .from('orders')
-      .update({ status: 'delivered', paymentStatus: 'paid' })
-      .eq('id', order.id)
-      .select()
-      .single();
-    if (e) {
-      setError(`Konnte nicht als geliefert markieren: ${e.message}`);
+    const res = await staffFetch(`/api/orders/${order.id}/status`, {
+      method: 'PATCH',
+      body: JSON.stringify({ status: 'delivered' }),
+    });
+    if (!res.ok) {
+      setError('Konnte nicht als geliefert markieren');
       setDelivering(false);
       return;
     }
-    if (data) setOrder(data as Order);
+    // Zahlungsstatus wird serverseitig entschieden (Bar → "paid" bei Zustellung,
+    // siehe server/orders-local.ts updateOrderStatus) — hier nur optimistisch gespiegelt.
+    setOrder({
+      ...order,
+      status: 'delivered',
+      paymentStatus: order.paymentMethod === 'cash' ? 'paid' : order.paymentStatus,
+    });
     setDelivering(false);
     // Nach Erfolg zur Tour-Übersicht
     setTimeout(() => navigate('/fahrer'), 800);

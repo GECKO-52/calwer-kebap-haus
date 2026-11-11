@@ -20,6 +20,7 @@ export default function Checkout() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [orderComplete, setOrderComplete] = useState(false);
   const [orderNumber, setOrderNumber] = useState('');
+  const [trackingToken, setTrackingToken] = useState('');
   const [postOrderEmail, setPostOrderEmail] = useState('');
   const [postOrderEmailSaved, setPostOrderEmailSaved] = useState(false);
 
@@ -204,6 +205,7 @@ export default function Checkout() {
       {
         onSuccess: (data) => {
           setOrderNumber(data.orderNumber);
+          setTrackingToken(data.trackingToken);
           setOrderComplete(true);
           try {
             localStorage.setItem('calwer_last_order', JSON.stringify(
@@ -211,16 +213,13 @@ export default function Checkout() {
             ));
           } catch { /* ignore */ }
           clearCart();
-          // Persist phoneHash for gamification (XpBadge in Menu)
+          // Nur noch phoneHash für die eigene Statusanzeige merken (XpBadge in Menu) —
+          // XP selbst vergibt ausschließlich der Server bei Zustellung (P0-4,
+          // server/loyalty.ts), nie der Client direkt nach dem Platzieren.
           fetch(`/api/gamification/hash-phone/${encodeURIComponent(formData.customerPhone)}`)
             .then((r) => (r.ok ? r.json() : Promise.reject()))
             .then(({ phoneHash }) => {
               localStorage.setItem('calwer-phone-hash', phoneHash);
-              return fetch('/api/gamification/grant-xp', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ phoneHash, reason: 'order_placed' }),
-              });
             })
             .catch(() => { /* gamification optional */ });
           toast.success('Bestellung erfolgreich aufgegeben!');
@@ -283,7 +282,7 @@ export default function Checkout() {
           )}
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-            <button onClick={() => setLocation(`/bestellung/${encodeURIComponent(orderNumber)}`)}
+            <button onClick={() => setLocation(`/bestellung/${encodeURIComponent(trackingToken)}`)}
               style={{ background: '#C8A951', color: '#000', border: 'none', padding: '1rem', fontFamily: '"Bebas Neue", sans-serif', fontSize: '1.1rem', letterSpacing: '0.15em', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}>
               <Clock style={{ width: 18, height: 18 }} />
               BESTELLUNG VERFOLGEN

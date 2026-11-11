@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react';
 import { useLocation, useRoute } from 'wouter';
-import { supabase } from '@/lib/supabase';
 import { Loader2, AlertTriangle } from 'lucide-react';
 
 /**
@@ -9,42 +8,37 @@ import { Loader2, AlertTriangle } from 'lucide-react';
  *  2. Redirect zu /fahrer/lieferung/:id
  *
  * Kein Layout, keine Daten-UI — das macht FahrerLieferung.
+ *
+ * Fahrer haben beim Scan noch kein Token im Browser, daher bewusst ohne
+ * Login — aber Besitznachweis ist der kryptographisch zufällige scanToken aus
+ * dem QR-Code, nicht die (erratbare/durchzählbare) Order-ID, und die Antwort
+ * ist PII-frei (P0-1/P0-2b, 2026-11-10).
  */
 export default function ScanRedirect() {
-  const [match, params] = useRoute('/scan/:id');
+  const [match, params] = useRoute('/scan/:token');
   const [, navigate] = useLocation();
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!match || !params?.id) return;
-    const id = Number(params.id);
-    if (!Number.isFinite(id) || !supabase) {
-      setError('Ungültige Bestellung');
-      return;
-    }
+    if (!match || !params?.token) return;
+    const token = params.token;
     let cancelled = false;
     (async () => {
-      // Aktuellen Status lesen
-      const { data: o, error: oErr } = await supabase!
-        .from('orders')
-        .select('id, status')
-        .eq('id', id)
-        .single();
+      const res = await fetch(`/api/orders/scan/${token}`);
       if (cancelled) return;
-      if (oErr || !o) { setError('Bestellung nicht gefunden'); return; }
+      if (!res.ok) { setError('Bestellung nicht gefunden'); return; }
 
-      // Auto-Transition zu 'delivering' nur wenn sinnvoll
-      const transitionable = ['pending', 'confirmed', 'preparing'];
-      if (transitionable.includes(o.status)) {
-        await supabase!
-          .from('orders')
-          .update({ status: 'delivering' })
-          .eq('id', id);
-      }
-      if (!cancelled) navigate(`/fahrer/lieferung/${id}`);
+      // Auto-Transition zu 'delivering' nur wenn sinnvoll — Server prüft erneut.
+      const transition = await fetch(`/api/orders/scan/${token}/delivering`, { method: 'POST' });
+      if (cancelled) return;
+      const result = await transition.json().catch(() => null);
+      if (!transition.ok || !result?.id) { setError('Bestellung nicht gefunden'); return; }
+      // Die numerische ID allein ist nach dem Scan unkritisch (Wissen != Zugriff):
+      // /fahrer/lieferung/:id liest die Daten weiterhin nur über staffFetch + Fahrer-Token.
+      navigate(`/fahrer/lieferung/${result.id}`);
     })();
     return () => { cancelled = true; };
-  }, [match, params?.id, navigate]);
+  }, [match, params?.token, navigate]);
 
   if (error) {
     return (

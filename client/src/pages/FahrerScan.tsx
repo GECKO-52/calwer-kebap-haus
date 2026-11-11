@@ -11,8 +11,9 @@ const HTTPS_TUNNEL_URL = 'https://swab-shakily-default.ngrok-free.dev';
 /**
  * In-App QR-Scanner.
  * Öffnet die Kamera (Rückkamera bevorzugt), liest QR-Codes kontinuierlich.
- * Wenn ein Code mit "/scan/<id>" erkannt wird → navigiert zur Scan-Landing,
- * die wiederum Status setzt + zur Lieferung-Page redirecten.
+ * Wenn ein Code mit "/scan/<scanToken>" erkannt wird → navigiert zur Scan-Landing,
+ * die wiederum Status setzt + zur Lieferung-Page redirecten. scanToken ist ein
+ * 32-stelliger Hex-String (16 Byte Zufall), keine Order-ID (P0-1, 2026-11-10).
  */
 function FahrerScanInner() {
   const [, navigate] = useLocation();
@@ -42,12 +43,12 @@ function FahrerScanInner() {
           (result, _err, ctrl) => {
             if (cancelled || !result) return;
             const text = result.getText();
-            const match = text.match(/\/scan\/(\d+)/);
+            const match = text.match(/\/scan\/([a-f0-9]{32})/);
             if (!match) return;
-            const orderId = match[1];
+            const scanToken = match[1];
             // Doppel-Erkennung verhindern
             ctrl.stop();
-            navigate(`/scan/${orderId}`);
+            navigate(`/scan/${scanToken}`);
           },
         );
         controlsRef.current = controls;

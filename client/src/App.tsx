@@ -37,7 +37,7 @@ function Router() {
       <Route path={"/admin"} component={AdminShell} />
       <Route path={"/admin/:rest*"} component={AdminShell} />
       <Route path={"/print/order/:id"} component={PrintOrder} />
-      <Route path={"/scan/:id"} component={ScanRedirect} />
+      <Route path={"/scan/:token"} component={ScanRedirect} />
       <Route path={"/fahrer"} component={FahrerHome} />
       <Route path={"/fahrer/scan"} component={FahrerScan} />
       <Route path={"/fahrer/lieferung/:id"} component={FahrerLieferung} />
@@ -45,7 +45,7 @@ function Router() {
       <Route path={"/datenschutz"} component={Datenschutz} />
       <Route path={"/agb"} component={AGB} />
       <Route path={"/ki-transparenz"} component={KiTransparenz} />
-      <Route path={"/bestellung/:orderNumber"} component={OrderTracking} />
+      <Route path={"/bestellung/:token"} component={OrderTracking} />
       <Route path={"/mein-konto"} component={MeinKonto} />
       <Route path={"/404"} component={NotFound} />
       <Route component={NotFound} />

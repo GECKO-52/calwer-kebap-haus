@@ -1,20 +1,16 @@
 import { useEffect, useState } from 'react';
 import { useRoute, useLocation } from 'wouter';
 import { motion } from 'framer-motion';
-import { CheckCircle2, Clock, ChefHat, Bike, Star, Phone, MapPin, ArrowLeft, RefreshCw } from 'lucide-react';
+import { CheckCircle2, Clock, ChefHat, Bike, Star, Phone, ArrowLeft, RefreshCw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 
+// Entspricht 1:1 PublicTrackingResponse aus server/orders-local.ts — bewusst ohne PII
+// (kein Name/Telefon/Adresse), da der Besitznachweis nur der Tracking-Token in der URL
+// ist, nicht eine Identitätsprüfung (P0-1, 2026-11-10).
 interface TrackingOrder {
-  id: number;
   orderNumber: string;
   status: string;
-  customerName: string;
-  customerPhone: string;
-  deliveryStreet: string;
-  deliveryHouseNumber: string;
-  deliveryCity: string;
-  deliveryPostalCode: string;
   total: number;
   paymentMethod: string;
   paymentStatus: string;
@@ -52,9 +48,9 @@ const STATUS_MESSAGES: Record<string, string> = {
 };
 
 export default function OrderTracking() {
-  const [match, params] = useRoute('/bestellung/:orderNumber');
+  const [match, params] = useRoute('/bestellung/:token');
   const [, setLocation] = useLocation();
-  const orderNumber = match ? decodeURIComponent(params!.orderNumber) : '';
+  const token = match ? decodeURIComponent(params!.token) : '';
 
   const [order, setOrder] = useState<TrackingOrder | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -62,16 +58,16 @@ export default function OrderTracking() {
   const [lastRefresh, setLastRefresh] = useState(Date.now());
 
   useEffect(() => {
-    if (!orderNumber) { setError('Ungültige Bestellnummer'); setLoading(false); return; }
+    if (!token) { setError('Ungültiger Tracking-Link'); setLoading(false); return; }
     let cancelled = false;
     setLoading(true);
-    fetch(`/api/orders/track/${encodeURIComponent(orderNumber)}`)
+    fetch(`/api/orders/public/${encodeURIComponent(token)}`)
       .then(r => r.ok ? r.json() : Promise.reject(r.status))
       .then(data => { if (!cancelled) { setOrder(data); setError(null); } })
-      .catch(() => { if (!cancelled) setError('Bestellung nicht gefunden. Prüfe die Bestellnummer.'); })
+      .catch(() => { if (!cancelled) setError('Bestellung nicht gefunden. Prüfe den Link aus deiner Bestellbestätigung.'); })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
-  }, [orderNumber, lastRefresh]);
+  }, [token, lastRefresh]);
 
   // Auto-Refresh alle 30 Sekunden bis geliefert
   useEffect(() => {
@@ -206,20 +202,6 @@ export default function OrderTracking() {
               Zahlung: {order.paymentMethod === 'cash' ? 'Bar bei Lieferung' : 'PayPal'} ·{' '}
               {order.paymentStatus === 'paid' ? '✅ bezahlt' : '⏳ ausstehend'}
             </p>
-          </div>
-        </Card>
-
-        {/* Contact & Address */}
-        <Card className="p-4 mb-4">
-          <div className="space-y-2 text-sm">
-            <div className="flex gap-2 items-center">
-              <Phone className="w-4 h-4 text-muted-foreground shrink-0" />
-              <span>{order.customerPhone}</span>
-            </div>
-            <div className="flex gap-2 items-start">
-              <MapPin className="w-4 h-4 text-muted-foreground shrink-0 mt-0.5" />
-              <span>{order.deliveryStreet} {order.deliveryHouseNumber}, {order.deliveryPostalCode} {order.deliveryCity}</span>
-            </div>
           </div>
         </Card>
 
