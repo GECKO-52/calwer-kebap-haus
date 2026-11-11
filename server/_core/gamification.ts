@@ -27,24 +27,27 @@ export function nextTier(currentXp: number): { tier: (typeof TIERS)[number]; xpN
   return { tier: next, xpNeeded: next.minXp - currentXp };
 }
 
-// ── XP Grants (strict enum — KI can't invent reasons) ──
+// ── XP Grants (P0-4, 2026-11-10): AUSSCHLIESSLICH serverseitig ausgelöst ──
+// Kein Client/AI-Agent kann mehr "grant-xp" mit einem selbstgewählten reason
+// aufrufen (der alte, öffentliche POST /api/gamification/grant-xp-Endpunkt ist
+// entfernt). Diese drei Reasons werden nur noch von server/loyalty.ts beim
+// Übergang einer Bestellung zu status='delivered' vergeben — nie vom Client
+// behauptet. `referral`, `new_item_tried`, `streak_week` wurden entfernt: sie
+// hatten keinen einzigen legitimen Aufrufer im Code (nur über den jetzt
+// entfernten offenen Endpunkt erreichbar) und ließen sich ohne neue
+// Business-Logik (Bestellhistorie-Auswertung) nicht serverseitig verifizieren —
+// vor-Implementieren wäre Scope-Erweiterung gewesen, siehe Evidence Matrix.
+// `easter_egg_found` ist ebenfalls entfernt: Eastereggs haben ihre eigenen,
+// pro-Egg festen XP-Werte in EASTER_EGGS und laufen über den eigenen,
+// codeword-geprüften Endpunkt — ein zweiter Zugang über diesen generischen
+// Reason hätte die Codewort-Prüfung umgangen (war ein bestätigter Fund).
 export const XP_REASONS = {
   order_placed: 50,
   first_order: 100,
-  streak_week: 30,
-  new_item_tried: 20,
   voice_order: 25,
-  easter_egg_found: 150,
-  referral: 75,
 } as const;
 
 export type XpReason = keyof typeof XP_REASONS;
-
-export const grantXpSchema = z.object({
-  phoneHash: z.string().length(64),
-  reason: z.enum(Object.keys(XP_REASONS) as [XpReason, ...XpReason[]]),
-  metadata: z.record(z.string(), z.unknown()).optional(),
-});
 
 // ── Easter Eggs (code-word → achievement ID) ──
 export const EASTER_EGGS: Record<string, { id: string; label: string; xp: number }> = {
@@ -65,34 +68,26 @@ export function hashPhone(phone: string): string {
   return crypto.createHash("sha256").update(normalized + (process.env.GAMIFICATION_SALT ?? "calwer2026")).digest("hex");
 }
 
-// ── Anti-Gaming: Rate-Limits (Policy-as-Code) ──
-const COOLDOWNS: Record<XpReason, { maxPerWindow: number; windowMs: number }> = {
-  order_placed: { maxPerWindow: 1, windowMs: 60 * 60 * 1000 },       // 1x pro Stunde
-  first_order: { maxPerWindow: 1, windowMs: 365 * 24 * 60 * 60 * 1000 }, // 1x lifetime
-  streak_week: { maxPerWindow: 1, windowMs: 7 * 24 * 60 * 60 * 1000 },   // 1x pro Woche
-  new_item_tried: { maxPerWindow: 5, windowMs: 24 * 60 * 60 * 1000 },   // 5x pro Tag
-  voice_order: { maxPerWindow: 3, windowMs: 24 * 60 * 60 * 1000 },      // 3x pro Tag
-  easter_egg_found: { maxPerWindow: 4, windowMs: 365 * 24 * 60 * 60 * 1000 }, // max 4 Easter Eggs
-  referral: { maxPerWindow: 3, windowMs: 30 * 24 * 60 * 60 * 1000 },    // 3x pro Monat
-};
+// ── Anti-Scraping: IP-Rate-Limit für die öffentlichen Lookup-Endpunkte ──
+// (hash-phone/status/discount). Ersetzt den vorherigen reason-basierten
+// checkRateLimit, der mit dem entfernten grant-xp-Endpunkt wegfällt — XP-Vergabe
+// ist jetzt durch Idempotency-Keys im Loyalty-Ledger geschützt, nicht durch
+// Zeitfenster. Dieser Limiter schützt stattdessen davor, dass jemand über
+// hash-phone/status in großem Stil fremde Telefonnummern durchprobiert (P0-4,
+// Phase 3/9) — verhindert KEINE gezielte Einzelabfrage einer bekannten Nummer,
+// das erfordert echte Kundenauthentifizierung (siehe Evidence Matrix, Restrisiko).
+const LOOKUP_LIMIT = { maxPerWindow: 30, windowMs: 10 * 60 * 1000 }; // 30 / 10 Min pro IP
+const lookupLog = new Map<string, number[]>();
 
-// In-memory sliding window (resets on server restart — acceptable for rate limiting)
-const grantLog = new Map<string, number[]>();
-
-export function checkRateLimit(phoneHash: string, reason: XpReason): { allowed: boolean; retryAfterMs?: number } {
-  const key = `${phoneHash}:${reason}`;
-  const rule = COOLDOWNS[reason];
+export function checkLookupRateLimit(ip: string): { allowed: boolean; retryAfterMs?: number } {
   const now = Date.now();
-  const cutoff = now - rule.windowMs;
-
-  const entries = (grantLog.get(key) ?? []).filter((t) => t > cutoff);
-  if (entries.length >= rule.maxPerWindow) {
-    const oldest = entries[0];
-    return { allowed: false, retryAfterMs: oldest + rule.windowMs - now };
+  const cutoff = now - LOOKUP_LIMIT.windowMs;
+  const entries = (lookupLog.get(ip) ?? []).filter((t) => t > cutoff);
+  if (entries.length >= LOOKUP_LIMIT.maxPerWindow) {
+    return { allowed: false, retryAfterMs: entries[0] + LOOKUP_LIMIT.windowMs - now };
   }
-
   entries.push(now);
-  grantLog.set(key, entries);
+  lookupLog.set(ip, entries);
   return { allowed: true };
 }
 

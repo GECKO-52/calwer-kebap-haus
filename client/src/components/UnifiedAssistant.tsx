@@ -282,30 +282,11 @@ export default function UnifiedAssistant() {
         }
       },
 
-      grant_quest_xp: async (params: {
-        phoneHash: string;
-        reason: string;
-      }) => {
-        try {
-          const res = await fetch('/api/gamification/grant-xp', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(params),
-          });
-          if (!res.ok) return 'XP konnten nicht vergeben werden.';
-          const data = await res.json();
-          if (data.leveledUp) {
-            toast.success(`🎉 Level Up! Du bist jetzt ${data.tierLabel}!`, { duration: 5000 });
-          } else {
-            toast.success(`⭐ +${data.xpGranted} XP (${data.currentXp} gesamt)`, { duration: 3000 });
-          }
-          return `+${data.xpGranted} XP vergeben. Jetzt ${data.currentXp} XP (${data.tierLabel}).${
-            data.leveledUp ? ` LEVEL UP zu ${data.tierLabel}!` : ''
-          }${data.nextTier ? ` Noch ${data.nextTier.xpNeeded} XP bis ${data.nextTier.tier.label}.` : ''}`;
-        } catch {
-          return 'XP konnten nicht vergeben werden.';
-        }
-      },
+      // Kein grant_quest_xp-Tool mehr (P0-4, 2026-11-10): die KI darf Loyalty-Werte
+      // nur erklären (get_user_status), niemals selbst XP vergeben oder Rabatte
+      // mutieren. XP wird ausschließlich serverseitig beim Order-Delivered-Übergang
+      // vergeben (server/loyalty.ts) — dafür gibt es keinen von außen aufrufbaren
+      // Endpunkt mehr, auch nicht für diesen Tool-Call.
 
       unlock_easter_egg: async (params: {
         phoneHash: string;

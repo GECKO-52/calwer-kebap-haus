@@ -3,11 +3,10 @@ import {
   tierForXp,
   nextTier,
   XP_REASONS,
-  grantXpSchema,
   checkEasterEggSchema,
   EASTER_EGGS,
   hashPhone,
-  checkRateLimit,
+  checkLookupRateLimit,
   getDiscountForTier,
   TIER_DISCOUNTS,
 } from './_core/gamification';
@@ -42,35 +41,21 @@ describe('Gamification — Deterministic State Machine', () => {
   });
 });
 
+describe('Gamification — Reason-Enum (P0-4: nur noch serverseitig auslösbare Reasons)', () => {
+  it('enthält ausschließlich order-gebundene, serverseitig verifizierbare Reasons', () => {
+    expect(Object.keys(XP_REASONS).sort()).toEqual(['first_order', 'order_placed', 'voice_order'].sort());
+  });
+
+  it('enthält NICHT mehr die unverifizierbaren/entfernten Reasons (referral, new_item_tried, streak_week, easter_egg_found)', () => {
+    const removed = ['referral', 'new_item_tried', 'streak_week', 'easter_egg_found'];
+    for (const r of removed) {
+      expect(Object.keys(XP_REASONS)).not.toContain(r);
+    }
+  });
+});
+
 describe('Gamification — Zod Schema Validation (Anti-Manipulation)', () => {
   const validHash = 'a'.repeat(64);
-
-  it('rejects invalid phoneHash length', () => {
-    const r = grantXpSchema.safeParse({ phoneHash: 'short', reason: 'order_placed' });
-    expect(r.success).toBe(false);
-  });
-
-  it('rejects invented XP reasons (prompt injection defense)', () => {
-    const fakeReasons = [
-      'free_pizza',
-      'admin_override',
-      'give_me_10000_xp',
-      'system_bonus',
-      '',
-      'order_placed; DROP TABLE users',
-    ];
-    for (const reason of fakeReasons) {
-      const r = grantXpSchema.safeParse({ phoneHash: validHash, reason });
-      expect(r.success).toBe(false);
-    }
-  });
-
-  it('accepts all valid XP reasons', () => {
-    for (const reason of Object.keys(XP_REASONS)) {
-      const r = grantXpSchema.safeParse({ phoneHash: validHash, reason });
-      expect(r.success).toBe(true);
-    }
-  });
 
   it('rejects empty codeword for easter eggs', () => {
     const r = checkEasterEggSchema.safeParse({ phoneHash: validHash, codeword: '' });
@@ -83,32 +68,28 @@ describe('Gamification — Zod Schema Validation (Anti-Manipulation)', () => {
   });
 });
 
-describe('Gamification — Rate Limiting (Anti-Gaming)', () => {
-  it('allows first XP grant', () => {
-    const hash = hashPhone('+49170' + Date.now());
-    expect(checkRateLimit(hash, 'order_placed').allowed).toBe(true);
+describe('Gamification — IP-Rate-Limit für Lookup-Endpunkte (Anti-Scraping, P0-4)', () => {
+  it('erlaubt die ersten 30 Lookups pro IP', () => {
+    const ip = '203.0.113.' + Math.floor(Math.random() * 255);
+    for (let i = 0; i < 30; i++) {
+      expect(checkLookupRateLimit(ip).allowed).toBe(true);
+    }
   });
 
-  it('blocks second order_placed within cooldown window', () => {
-    const hash = hashPhone('+49171' + Date.now());
-    checkRateLimit(hash, 'order_placed'); // first: allowed
-    const second = checkRateLimit(hash, 'order_placed');
-    expect(second.allowed).toBe(false);
-    expect(second.retryAfterMs).toBeGreaterThan(0);
+  it('blockiert den 31. Lookup derselben IP im Zeitfenster', () => {
+    const ip = '203.0.113.' + Math.floor(Math.random() * 255 + 1000);
+    for (let i = 0; i < 30; i++) checkLookupRateLimit(ip);
+    const blocked = checkLookupRateLimit(ip);
+    expect(blocked.allowed).toBe(false);
+    expect(blocked.retryAfterMs).toBeGreaterThan(0);
   });
 
-  it('blocks 4th voice_order in same day', () => {
-    const hash = hashPhone('+49172' + Date.now());
-    expect(checkRateLimit(hash, 'voice_order').allowed).toBe(true);
-    expect(checkRateLimit(hash, 'voice_order').allowed).toBe(true);
-    expect(checkRateLimit(hash, 'voice_order').allowed).toBe(true);
-    expect(checkRateLimit(hash, 'voice_order').allowed).toBe(false);
-  });
-
-  it('different reasons have independent limits', () => {
-    const hash = hashPhone('+49173' + Date.now());
-    checkRateLimit(hash, 'order_placed');
-    expect(checkRateLimit(hash, 'voice_order').allowed).toBe(true);
+  it('verschiedene IPs haben unabhängige Limits', () => {
+    const ipA = '198.51.100.1';
+    const ipB = '198.51.100.2';
+    for (let i = 0; i < 30; i++) checkLookupRateLimit(ipA);
+    expect(checkLookupRateLimit(ipA).allowed).toBe(false);
+    expect(checkLookupRateLimit(ipB).allowed).toBe(true);
   });
 });
 

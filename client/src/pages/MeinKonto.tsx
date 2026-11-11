@@ -5,6 +5,7 @@ import {
   Star, Flame, Trophy, Crown, Sparkles,
   ArrowLeft, Phone, Gift, ChevronRight, Loader2,
   User, Check,
+  type LucideIcon,
 } from 'lucide-react';
 import { toast } from 'sonner';
 
@@ -73,7 +74,7 @@ function SectionCard({
   delay = 0,
 }: {
   title: string;
-  icon: React.ElementType;
+  icon: LucideIcon;
   badge?: React.ReactNode;
   children: React.ReactNode;
   delay?: number;
@@ -195,10 +196,12 @@ export default function MeinKonto() {
         body: JSON.stringify({ phoneHash, codeword: easterCode.trim().toLowerCase() }),
       });
       const data = await res.json();
-      if (res.ok && data.awarded) {
-        toast.success(`${data.achievement?.label ?? 'Easter Egg'} freigeschaltet! +${data.xpAwarded} XP`);
+      if (res.ok && data.found && !data.alreadyUnlocked) {
+        toast.success(`${data.achievement ?? 'Easter Egg'} freigeschaltet! +${data.xpGranted} XP`);
         const fresh = await fetch(`/api/gamification/status/${phoneHash}`);
         if (fresh.ok) setStatus(await fresh.json());
+      } else if (data.alreadyUnlocked) {
+        toast.error(`"${data.achievement}" hast du schon freigeschaltet!`);
       } else {
         toast.error(data.error ?? 'Code nicht erkannt.');
       }
