@@ -25,7 +25,11 @@ export const supabaseDb = {
   },
 
   async getProducts(categoryId?: number) {
-    let query = getClient().from('products').select('*').order('sortOrder');
+    // Server-seitig von server/_core/ai-guardrails.ts aufgerufen (AI-Order-Validierung).
+    // Ohne Timeout hing ein fetch gegen das pausierte Supabase-Projekt reproduzierbar
+    // ~7s, bevor es fehlschlug — zu lang für eine Validierung im Bestellpfad. Gebunden
+    // auf 2.5s, danach greift der bestehende Drizzle/Local-Fallback in loadProducts().
+    let query = getClient().from('products').select('*').order('sortOrder').abortSignal(AbortSignal.timeout(2500));
     if (categoryId) query = query.eq('categoryId', categoryId);
     const { data, error } = await query;
     if (error) throw error;

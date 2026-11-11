@@ -10,20 +10,15 @@ import cors from "cors";
 import rateLimit from "express-rate-limit";
 import pinoHttp from "pino-http";
 import pino from "pino";
-import { createClient as createSupabaseClient } from "@supabase/supabase-js";
 import { registerOAuthRoutes } from "./oauth";
 import { detectHumanHandoff, detectPromptInjection, validateOrderAgainstCatalog } from "./ai-guardrails";
 import {
   TIERS,
   tierForXp,
   nextTier,
-  XP_REASONS,
-  type XpReason,
-  grantXpSchema,
   checkEasterEggSchema,
-  EASTER_EGGS,
   hashPhone,
-  checkRateLimit,
+  checkLookupRateLimit,
   getDiscountForTier,
   type TierName,
 } from "./gamification";
@@ -34,12 +29,14 @@ import { eq } from "drizzle-orm";
 import { LOCAL_CATEGORIES, LOCAL_PRODUCTS } from "../menu-data";
 import { BUSINESS } from "../../shared/business";
 import {
-  getAllOrders, getOrderById, getOrderItems, createOrder, updateOrderStatus, getOrderByNumber,
+  getAllOrders, getOrderById, getOrderItems, createOrder, updateOrderStatus,
+  getOrderByTrackingToken, toPublicTrackingResponse,
+  getScanStatusByToken, transitionToDeliveringByToken,
   type CreateOrderInput,
 } from "../orders-local";
 import { createQrStoreFromEnv, registerQrRoutes } from "../qr";
 import { mountAdmin } from "../admin";
-import { requireStaffFromEnv, requireAdminRoleFromEnv, resolveStaffRole, staffOptsFromEnv } from "../admin/staff";
+import { requireStaffFromEnv, requireAdminRoleFromEnv, staffOptsFromEnv } from "../admin/staff";
 import { registerSettingsRoutes } from "../settings.route";
 import { OrderInputSchema, ORDER_ERROR, validateOrder } from "../../shared/order-validation";
 import { createDeliveryChecker } from "../delivery";
@@ -52,7 +49,8 @@ import { mountVoice } from "../voice";
 import { notifyOwner } from "./notification";
 import { buildNotificationMessage } from "../order-notify";
 import { localGamificationGet, localGamificationUpsert } from "../gamification-local";
-import { getStampsProgress, redeemStampCard } from "../../shared/stampCard";
+import { getStampsProgress } from "../../shared/stampCard";
+import { onOrderDelivered, redeemStamp, unlockEasterEgg } from "../loyalty";
 import { localDealsGetAll, localDealsCreate, localDealsUpdate, localDealsDelete } from "../deals-local";
 import { isDealActive } from "../../shared/deals";
 
@@ -82,6 +80,9 @@ import { buildTicket } from "../print/ticket";
 import { createPrintQueue } from "../print/queue";
 import { startDirectPrinting } from "../print/dispatcher";
 import { registerPrintRoutes } from "../print/routes";
+import { createNotificationQueue } from "../notify/queue";
+import { startNotificationDispatch } from "../notify/dispatcher";
+import { registerNotificationRoutes } from "../notify/routes";
 checkRequiredEnv();
 
 function isPortAvailable(port: number): Promise<boolean> {
@@ -292,6 +293,20 @@ async function startServer() {
     : null;
   registerPrintRoutes(app, printQueue, staffOptsFromEnv(), printMode);
 
+  // Betreiber-Benachrichtigung: dauerhafte Outbox statt Fire-and-Forget (P0-6).
+  // Intent wird synchron zusammen mit der Bestellung geschrieben; der Dispatcher
+  // versendet mit bounded Retry/Backoff und macht endgültige Fehler sichtbar,
+  // statt sie nur zu loggen.
+  const notificationQueue = createNotificationQueue();
+  const notificationDispatcher = startNotificationDispatch(notificationQueue, {
+    log: (event, meta) => logger.info({ event, ...meta }, event),
+  });
+  registerNotificationRoutes(
+    app,
+    { notificationQueue, printQueue, printMode, getAllOrders },
+    staffOptsFromEnv(),
+  );
+
   // Idempotenz: gleicher Schlüssel innerhalb 24 h → gleiche Antwort, keine Doppelbestellung
   const idempotency = new Map<string, { at: number; body: unknown }>();
   const IDEMPOTENCY_TTL_MS = 24 * 60 * 60 * 1000;
@@ -374,10 +389,14 @@ async function startServer() {
       const result = createOrder({ ...input, source }, { test: !sideEffects });
 
       if (sideEffects) {
+        // Notification-Intent zuerst durable schreiben (P0-6 Phase 3/4) — der eigentliche
+        // Versand läuft asynchron über den Dispatcher mit Retry/Backoff. idempotencyKey
+        // ist an die unveränderliche orderId gebunden: ein doppelter enqueue()-Aufruf
+        // (z.B. durch einen Bug im Aufrufer) erzeugt nie einen zweiten Job.
         const notification = buildNotificationMessage(input, result.orderNumber);
-        notifyOwner(notification).catch(err =>
-          logger.warn({ err }, "Order notification failed (non-blocking)")
-        );
+        notificationQueue.enqueue(`order:${result.orderId}:restaurant:new-order`, result.orderNumber, notification);
+        logger.info({ event: "notification_queued", orderNumber: result.orderNumber }, "notification_queued");
+        void notificationDispatcher.tick();
         // Bon in die dauerhafte Druck-Warteschlange – wird gedruckt, sobald ein Drucker erreichbar ist
         if (printMode() !== 'off') {
           printQueue.enqueue(result.orderNumber, buildTicket({
@@ -409,7 +428,7 @@ async function startServer() {
         success: true,
         ...result,
         status: 'pending',
-        trackingPath: `/bestellung/${encodeURIComponent(result.orderNumber)}`,
+        trackingPath: `/bestellung/${encodeURIComponent(result.trackingToken)}`,
         subtotal: checked.subtotal,
         deliveryFee: checked.deliveryFee,
         total: checked.total,
@@ -433,27 +452,59 @@ async function startServer() {
     publicConfig: () => toPublicConfig(settingsStore.get().settings, 'voice'),
   });
 
-  app.get("/api/orders/track/:ref", (req, res) => {
+  // Interner Lookup per numerischer ID — NUR für Personal (Druck/Fahrer-Ansicht).
+  // Eine Order-ID ist ein Identifier, kein Berechtigungsnachweis (P0-1) — daher
+  // kein öffentlicher Zugriff und kein Fallback auf die durchzählbare orderNumber (ORD-X).
+  app.get("/api/orders/track/:ref", requireStaffFromEnv(), (req, res) => {
     try {
       const ref = req.params.ref;
-      // Numerische IDs (Druckseite) nur für Personal – sonst durchzählbar (DSGVO).
-      if (/^\d+$/.test(ref)) {
-        const role = resolveStaffRole(
-          { admin: req.header("X-Admin-Token") ?? "", driver: req.header("X-Driver-Token") ?? "" },
-          staffOptsFromEnv(),
-        );
-        if (!role) return res.status(404).json({ error: 'Bestellung nicht gefunden' });
-      }
-      // Accept both numeric ID (from print page) and orderNumber (ORD-X)
-      const order = /^\d+$/.test(ref)
-        ? getOrderById(Number(ref))
-        : getOrderByNumber(ref);
+      if (!/^\d+$/.test(ref)) return res.status(400).json({ error: 'Ungültige Referenz' });
+      const order = getOrderById(Number(ref));
       if (!order) return res.status(404).json({ error: 'Bestellung nicht gefunden' });
       const items = getOrderItems([order.id]);
       res.json({ ...order, items });
     } catch (e) {
       logger.error({ err: e }, "Error fetching order by ref");
       res.status(500).json({ error: 'Bestellung konnte nicht geladen werden' });
+    }
+  });
+
+  // Öffentliches Order-Tracking (Kunde, nach Checkout). Besitznachweis ist ausschließlich
+  // der kryptographisch zufällige trackingToken — niemals die sequenzielle orderNumber/ID.
+  // Antwort ist eine feste Allow-List (PublicTrackingResponse), nie das volle Order-Objekt (P0-1).
+  app.get("/api/orders/public/:token", (req, res) => {
+    try {
+      const order = getOrderByTrackingToken(req.params.token);
+      if (!order) return res.status(404).json({ error: 'Bestellung nicht gefunden' });
+      const items = getOrderItems([order.id]);
+      res.json(toPublicTrackingResponse(order, items));
+    } catch (e) {
+      logger.error({ err: e }, "Error fetching public tracking");
+      res.status(500).json({ error: 'Bestellung konnte nicht geladen werden' });
+    }
+  });
+
+  // QR-Scan-Redirect (Fahrer): kein Login am Gerät, daher bewusst ungeschützt,
+  // aber Besitznachweis = scanToken (nicht die Order-ID) und Antwort ist PII-frei (P0-1/P0-2b).
+  app.get("/api/orders/scan/:token", (req, res) => {
+    try {
+      const result = getScanStatusByToken(req.params.token);
+      if (!result) return res.status(404).json({ error: 'Bestellung nicht gefunden' });
+      res.json(result);
+    } catch (e) {
+      logger.error({ err: e }, "Error fetching scan status");
+      res.status(500).json({ error: 'Bestellung konnte nicht geladen werden' });
+    }
+  });
+
+  app.post("/api/orders/scan/:token/delivering", (req, res) => {
+    try {
+      const result = transitionToDeliveringByToken(req.params.token);
+      if (!result) return res.status(404).json({ error: 'Bestellung nicht gefunden' });
+      res.json({ success: true, ...result });
+    } catch (e) {
+      logger.error({ err: e }, "Error transitioning order to delivering");
+      res.status(500).json({ error: 'Status konnte nicht aktualisiert werden' });
     }
   });
 
@@ -472,8 +523,19 @@ async function startServer() {
       const id = parseInt(req.params.id);
       const { status } = req.body;
       if (!status) return res.status(400).json({ error: 'Status fehlt' });
+      // Loyalty-XP wird ausschließlich hier serverseitig ausgelöst, einmalig beim
+      // ERSTEN Übergang zu 'delivered' (P0-4) — nie vom Client behauptet, siehe
+      // server/loyalty.ts. Der Vorher-Status muss vor dem Update gelesen werden,
+      // damit ein redundantes PATCH auf eine bereits zugestellte Order keinen
+      // zweiten Trigger auslöst (zusätzlich zur Idempotenz im Ledger selbst).
+      const before = getOrderById(id);
+      const wasAlreadyDelivered = before?.status === 'delivered';
       const ok = updateOrderStatus(id, status);
       if (!ok) return res.status(404).json({ error: 'Bestellung nicht gefunden' });
+      if (status === 'delivered' && !wasAlreadyDelivered) {
+        const delivered = getOrderById(id);
+        if (delivered) onOrderDelivered(delivered);
+      }
       res.json({ success: true });
     } catch (e) {
       logger.error({ err: e }, "Error updating order status");
@@ -491,39 +553,35 @@ async function startServer() {
     res.json({ ok: true, order: result.order });
   });
 
-  // ── Gamification API ──────────────────────────────────────────
-  // Supabase-backed when configured; graceful fallback otherwise.
-  const getSupabaseAdmin = () => {
-    const url = process.env.SUPABASE_URL ?? process.env.VITE_SUPABASE_URL;
-    const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
-    if (!url || !key) return null;
-    return createSupabaseClient(url, key);
-  };
+  // ── Gamification / Loyalty API (P0-4, 2026-11-10) ──────────────
+  // Ausschließlich lokaler Store — der vorherige Supabase-Zweig war faktisch
+  // bereits wirkungslos: Das Supabase-Projekt ist pausiert, `{ data } = await ...`
+  // verschluckte den resultierenden Error, und jede Route antwortete trotzdem mit
+  // "Erfolg", OHNE dass je etwas persistiert wurde (live verifiziert: grant-xp
+  // meldete currentXp:50, der nächste status-Call zeigte weiterhin 0). Server-
+  // autoritativ heißt auch: der Server muss selbst wissen, ob er etwas wirklich
+  // gespeichert hat — ein Pfad, der das vortäuscht, ist das Gegenteil davon.
+  // XP-Vergabe läuft ausschließlich über server/loyalty.ts (Order→delivered-Hook,
+  // Easter-Egg-Codewort); es gibt keinen öffentlichen "grant-xp"-Endpunkt mehr.
 
-  app.get("/api/gamification/status/:phoneHash", async (req, res) => {
-    const phoneHash = req.params.phoneHash;
-    const sb = getSupabaseAdmin();
+  function clientIp(req: express.Request): string {
+    return req.ip ?? req.socket.remoteAddress ?? "unknown";
+  }
 
-    let record: { currentXp: number; tierLevel: string; totalOrders: number; stampsRedeemed?: number; streakWeeks: number; unlockedAchievements: string[] };
-
-    if (sb) {
-      const { data } = await sb
-        .from("userGamification")
-        .select("*")
-        .eq("phoneHash", phoneHash)
-        .single();
-
-      if (!data) {
-        const fresh = { phoneHash, currentXp: 0, tierLevel: "hungrig", totalOrders: 0, streakWeeks: 0, unlockedAchievements: [] as string[] };
-        await sb.from("userGamification").insert(fresh);
-        record = fresh;
-      } else {
-        record = data;
-      }
-    } else {
-      const local = localGamificationGet(phoneHash);
-      record = local ?? localGamificationUpsert(phoneHash, {});
+  function rateLimitLookup(req: express.Request, res: express.Response): boolean {
+    const rl = checkLookupRateLimit(clientIp(req));
+    if (!rl.allowed) {
+      logger.warn({ event: "suspicious_loyalty_activity", ip: clientIp(req), route: req.path }, "Loyalty lookup rate limit exceeded");
+      res.status(429).json({ error: "rate_limited", retryAfterMs: rl.retryAfterMs });
+      return false;
     }
+    return true;
+  }
+
+  app.get("/api/gamification/status/:phoneHash", (req, res) => {
+    if (!rateLimitLookup(req, res)) return;
+    const phoneHash = req.params.phoneHash;
+    const record = localGamificationGet(phoneHash) ?? localGamificationUpsert(phoneHash, {});
 
     const tier = tierForXp(record.currentXp);
     const next = nextTier(record.currentXp);
@@ -535,172 +593,21 @@ async function startServer() {
     res.json({ ...record, tierLabel: tier.label, nextTier: next, stampCard: stamps });
   });
 
-  app.post("/api/gamification/grant-xp", async (req, res) => {
-    const parsed = grantXpSchema.safeParse(req.body);
-    if (!parsed.success) return res.status(400).json({ error: parsed.error.flatten() });
-
-    const { phoneHash, reason } = parsed.data;
-
-    const rl = checkRateLimit(phoneHash, reason);
-    if (!rl.allowed) {
-      logger.warn({ event: "xp_rate_limited", phoneHash: phoneHash.slice(0, 8) + "...", reason }, "XP grant blocked by rate limit");
-      return res.status(429).json({
-        error: "rate_limited",
-        reason,
-        retryAfterMs: rl.retryAfterMs,
-        message: "Du hast dafür gerade schon XP erhalten. Versuch es später nochmal!",
-      });
-    }
-
-    const xpAmount = XP_REASONS[reason];
-    const sb = getSupabaseAdmin();
-
-    let oldXp = 0;
-    let existingTotalOrders = 0;
-
-    if (sb) {
-      const { data: existing } = await sb
-        .from("userGamification")
-        .select("*")
-        .eq("phoneHash", phoneHash)
-        .single();
-      oldXp = existing?.currentXp ?? 0;
-      existingTotalOrders = existing?.totalOrders ?? 0;
-
-      const newXp = oldXp + xpAmount;
-      const newTier = tierForXp(newXp);
-
-      if (existing) {
-        await sb
-          .from("userGamification")
-          .update({
-            currentXp: newXp,
-            tierLevel: newTier.name,
-            totalOrders: reason === "order_placed" ? existing.totalOrders + 1 : existing.totalOrders,
-            lastOrderAt: reason === "order_placed" ? new Date().toISOString() : existing.lastOrderAt,
-            updatedAt: new Date().toISOString(),
-          })
-          .eq("phoneHash", phoneHash);
-      } else {
-        await sb.from("userGamification").insert({
-          phoneHash,
-          currentXp: newXp,
-          tierLevel: newTier.name,
-          totalOrders: reason === "order_placed" ? 1 : 0,
-          unlockedAchievements: [],
-        });
-      }
-    } else {
-      const local = localGamificationGet(phoneHash);
-      oldXp = local?.currentXp ?? 0;
-      existingTotalOrders = local?.totalOrders ?? 0;
-
-      const newXp = oldXp + xpAmount;
-      const newTier = tierForXp(newXp);
-      localGamificationUpsert(phoneHash, {
-        currentXp: newXp,
-        tierLevel: newTier.name,
-        totalOrders: reason === "order_placed" ? existingTotalOrders + 1 : existingTotalOrders,
-        lastOrderAt: reason === "order_placed" ? new Date().toISOString() : (local?.lastOrderAt ?? null),
-      });
-    }
-
-    const newXp = oldXp + xpAmount;
-    const oldTier = tierForXp(oldXp);
-    const newTier = tierForXp(newXp);
-    const leveledUp = newTier.name !== oldTier.name;
-
-    logger.info({ event: "xp_granted", phoneHash: phoneHash.slice(0, 8) + "...", reason, xpAmount, newXp, leveledUp }, "XP granted");
-
-    res.json({
-      xpGranted: xpAmount,
-      reason,
-      currentXp: newXp,
-      tier: newTier.name,
-      tierLabel: newTier.label,
-      leveledUp,
-      nextTier: nextTier(newXp),
-    });
-  });
-
-  app.post("/api/gamification/easter-egg", async (req, res) => {
+  app.post("/api/gamification/easter-egg", (req, res) => {
     const parsed = checkEasterEggSchema.safeParse(req.body);
     if (!parsed.success) return res.status(400).json({ error: parsed.error.flatten() });
 
     const { phoneHash, codeword } = parsed.data;
-    const normalized = codeword.toLowerCase().replace(/[\s\-_]/g, "");
-    const egg = Object.entries(EASTER_EGGS).find(([key]) => normalized.includes(key));
+    const result = unlockEasterEgg(phoneHash, codeword);
+    if (!result.found) return res.json({ found: false });
+    if (result.alreadyUnlocked) return res.json(result);
 
-    if (!egg) return res.json({ found: false });
-
-    const [, reward] = egg;
-    const sb = getSupabaseAdmin();
-
-    let achievements: string[];
-    let oldXp: number;
-
-    if (sb) {
-      const { data: existing } = await sb
-        .from("userGamification")
-        .select("*")
-        .eq("phoneHash", phoneHash)
-        .single();
-      achievements = existing?.unlockedAchievements ?? [];
-      oldXp = existing?.currentXp ?? 0;
-
-      if (achievements.includes(reward.id)) {
-        return res.json({ found: true, alreadyUnlocked: true, achievement: reward.label });
-      }
-
-      const newXp = oldXp + reward.xp;
-      const newTier = tierForXp(newXp);
-      achievements.push(reward.id);
-
-      if (existing) {
-        await sb.from("userGamification").update({
-          currentXp: newXp, tierLevel: newTier.name,
-          unlockedAchievements: achievements, updatedAt: new Date().toISOString(),
-        }).eq("phoneHash", phoneHash);
-      } else {
-        await sb.from("userGamification").insert({
-          phoneHash, currentXp: newXp, tierLevel: newTier.name,
-          totalOrders: 0, unlockedAchievements: achievements,
-        });
-      }
-    } else {
-      const local = localGamificationGet(phoneHash);
-      achievements = local?.unlockedAchievements ?? [];
-      oldXp = local?.currentXp ?? 0;
-
-      if (achievements.includes(reward.id)) {
-        return res.json({ found: true, alreadyUnlocked: true, achievement: reward.label });
-      }
-
-      achievements.push(reward.id);
-      const newXp = oldXp + reward.xp;
-      const newTier = tierForXp(newXp);
-      localGamificationUpsert(phoneHash, {
-        currentXp: newXp, tierLevel: newTier.name, unlockedAchievements: achievements,
-      });
-    }
-
-    const newXp = oldXp + reward.xp;
-    const newTier = tierForXp(newXp);
-
-    logger.info({ event: "easter_egg_found", phoneHash: phoneHash.slice(0, 8) + "...", eggId: reward.id }, "Easter egg unlocked");
-
-    res.json({
-      found: true,
-      alreadyUnlocked: false,
-      achievement: reward.label,
-      xpGranted: reward.xp,
-      currentXp: newXp,
-      tier: newTier.name,
-      tierLabel: newTier.label,
-    });
+    const newTier = tierForXp(result.currentXp);
+    res.json({ ...result, tier: newTier.name, tierLabel: newTier.label });
   });
 
   app.get("/api/gamification/hash-phone/:phone", (req, res) => {
+    if (!rateLimitLookup(req, res)) return;
     res.json({ phoneHash: hashPhone(req.params.phone) });
   });
 
@@ -708,67 +615,25 @@ async function startServer() {
     res.json(TIERS);
   });
 
-  app.get("/api/gamification/discount/:phoneHash", async (req, res) => {
-    const phoneHash = req.params.phoneHash;
-    const sb = getSupabaseAdmin();
-
-    let tierLevel: string | null = null;
-
-    if (sb) {
-      const { data } = await sb
-        .from("userGamification")
-        .select("tierLevel")
-        .eq("phoneHash", phoneHash)
-        .single();
-      tierLevel = data?.tierLevel ?? null;
-    } else {
-      const local = localGamificationGet(phoneHash);
-      tierLevel = local?.tierLevel ?? null;
-    }
-
-    if (!tierLevel) return res.json({ percent: 0, label: "" });
-    res.json(getDiscountForTier(tierLevel as TierName));
+  app.get("/api/gamification/discount/:phoneHash", (req, res) => {
+    if (!rateLimitLookup(req, res)) return;
+    const local = localGamificationGet(req.params.phoneHash);
+    if (!local?.tierLevel) return res.json({ percent: 0, label: "" });
+    res.json(getDiscountForTier(local.tierLevel as TierName));
   });
 
   // ── Stempelkarte einlösen ──────────────────────────────────────
-  app.post("/api/gamification/stamp-card/redeem", async (req, res) => {
+  app.post("/api/gamification/stamp-card/redeem", (req, res) => {
     const { phoneHash } = req.body;
     if (!phoneHash || typeof phoneHash !== 'string') {
       return res.status(400).json({ error: 'phoneHash erforderlich' });
     }
-
-    const sb = getSupabaseAdmin();
-    let totalOrders: number;
-    let stampsRedeemed: number;
-
-    if (sb) {
-      const { data } = await sb
-        .from("userGamification")
-        .select("totalOrders, stampsRedeemed")
-        .eq("phoneHash", phoneHash)
-        .single();
-      if (!data) return res.status(404).json({ error: 'Konto nicht gefunden' });
-      totalOrders = data.totalOrders ?? 0;
-      stampsRedeemed = data.stampsRedeemed ?? 0;
-
-      const result = redeemStampCard({ totalOrders, stampsRedeemed });
-      if (!result) return res.status(400).json({ error: 'Noch nicht genug Stempel gesammelt' });
-
-      await sb.from("userGamification")
-        .update({ stampsRedeemed: result.stampsRedeemed, updatedAt: new Date().toISOString() })
-        .eq("phoneHash", phoneHash);
-
-      return res.json({ success: true, stampsRedeemed: result.stampsRedeemed, stampCard: getStampsProgress(result) });
+    const result = redeemStamp(phoneHash);
+    if (!result.success) {
+      const status = result.error === 'Konto nicht gefunden' ? 404 : 400;
+      return res.status(status).json({ error: result.error });
     }
-
-    const local = localGamificationGet(phoneHash);
-    if (!local) return res.status(404).json({ error: 'Konto nicht gefunden' });
-
-    const result = redeemStampCard({ totalOrders: local.totalOrders, stampsRedeemed: local.stampsRedeemed });
-    if (!result) return res.status(400).json({ error: 'Noch nicht genug Stempel gesammelt' });
-
-    localGamificationUpsert(phoneHash, { stampsRedeemed: result.stampsRedeemed });
-    res.json({ success: true, stampsRedeemed: result.stampsRedeemed, stampCard: getStampsProgress(result) });
+    res.json(result);
   });
 
   // ── Deals / Sparmenü API ──────────────────────────────────────
