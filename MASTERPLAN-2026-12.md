@@ -115,4 +115,8 @@ Git-Status zeigt **65 geänderte/neue Dateien**, letzter Commit war **11.11.2026
 
 **Technische Lektion für künftige Migrationen auf diesem Projekt:** Die Supabase-CLI 2.24.3 verwechselt beim `db push`/`migration list`-Abgleich lokale Versions-Präfixe, wenn eine Version exakter String-Präfix einer anderen ist (z. B. `20260418` vs. `20260418120000`) — Versionen dürfen einander nie als Präfix enthalten.
 
-**Nächster konkreter Schritt:** §2 Punkt 3 (`main` vs. `feat/qr-hub` entscheiden) oder der QR/Voice-Policy-Nebenbefund — noch offen, Owner-Entscheidung ausstehend.
+**§2 Punkt 3 ist erledigt:** `main` war reiner Vorfahre von `feat/qr-hub` (keine eigenen Commits) — per Fast-Forward aktualisiert, alter Stand als `main-legacy-2025-12` gesichert, beides nach GitHub gepusht (Repo lag unter neuer Adresse `GECKO-52/calwer-kebap-haus`, Remote-URL aktualisiert).
+
+**§2 Punkt 4 ist erledigt:** 14 lose SQL-Dateien aus dem Root nach `supabase/legacy-manual-sql/` archiviert (mit README zur Einordnung, nicht in die aktive Migrationskette eingereiht, da ihr Anwendungsstatus unbekannt war). Root enthält jetzt keine losen `.sql`-Dateien mehr.
+
+**Damit ist der komplette §2-SOFORT-Block abgeschlossen.** Nächster Schritt laut Plan: §2 KURZ (Checkout-Redesign, Konfigurator-Rest, Delivery/Pickup-Vereinheitlichung, Voice-Agent-ID) — plus der noch offene QR/Voice-Policy-Nebenbefund aus Abschnitt oben.
