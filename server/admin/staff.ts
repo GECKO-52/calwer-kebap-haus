@@ -11,13 +11,14 @@ import { timingSafeEqual } from 'crypto';
  * anmelden. Ist gar kein Token konfiguriert, antworten geschützte Routen mit 503
  * statt offen zu sein.
  */
-export type StaffRole = 'admin' | 'driver' | 'printer' | 'voice';
+export type StaffRole = 'admin' | 'driver' | 'printer' | 'voice' | 'camera';
 
 export interface StaffAuthOptions {
   adminToken?: string;
   driverToken?: string;
   printerToken?: string;
   voiceToken?: string;
+  cameraToken?: string;
 }
 
 function safeEqual(provided: string, expected: string): boolean {
@@ -29,19 +30,20 @@ function safeEqual(provided: string, expected: string): boolean {
 }
 
 export function resolveStaffRole(
-  headers: { admin?: string; driver?: string; printer?: string; voice?: string },
+  headers: { admin?: string; driver?: string; printer?: string; voice?: string; camera?: string },
   opts: StaffAuthOptions,
 ): StaffRole | null {
   if (headers.admin && safeEqual(headers.admin, opts.adminToken ?? '')) return 'admin';
   if (headers.driver && safeEqual(headers.driver, opts.driverToken ?? '')) return 'driver';
   if (headers.printer && safeEqual(headers.printer, opts.printerToken ?? '')) return 'printer';
   if (headers.voice && safeEqual(headers.voice, opts.voiceToken ?? '')) return 'voice';
+  if (headers.camera && safeEqual(headers.camera, opts.cameraToken ?? '')) return 'camera';
   return null;
 }
 
 export function requireRole(allowed: StaffRole[], opts: StaffAuthOptions): RequestHandler {
   return (req, res, next) => {
-    if (!opts.adminToken && !opts.driverToken && !opts.printerToken && !opts.voiceToken) {
+    if (!opts.adminToken && !opts.driverToken && !opts.printerToken && !opts.voiceToken && !opts.cameraToken) {
       res.status(503).json({ error: 'Personal-Zugang nicht konfiguriert' });
       return;
     }
@@ -51,6 +53,7 @@ export function requireRole(allowed: StaffRole[], opts: StaffAuthOptions): Reque
         driver: req.header('X-Driver-Token') ?? '',
         printer: req.header('X-Printer-Token') ?? '',
         voice: req.header('X-Voice-Token') ?? '',
+        camera: req.header('X-Camera-Token') ?? '',
       },
       opts,
     );
@@ -69,6 +72,7 @@ export function staffOptsFromEnv(): StaffAuthOptions {
     driverToken: process.env.DRIVER_API_TOKEN ?? '',
     printerToken: process.env.PRINTER_API_TOKEN ?? '',
     voiceToken: process.env.VOICE_TOOL_TOKEN ?? '',
+    cameraToken: process.env.CAMERA_API_TOKEN ?? '',
   };
 }
 
@@ -76,3 +80,5 @@ export function staffOptsFromEnv(): StaffAuthOptions {
 export const requireStaffFromEnv = () => requireRole(['admin', 'driver'], staffOptsFromEnv());
 /** Nur Admin. */
 export const requireAdminRoleFromEnv = () => requireRole(['admin'], staffOptsFromEnv());
+/** Admin oder die Kamera-Pi-Einheit selbst (Kamera-Alert/Heartbeat). */
+export const requireCameraOrAdminFromEnv = () => requireRole(['admin', 'camera'], staffOptsFromEnv());

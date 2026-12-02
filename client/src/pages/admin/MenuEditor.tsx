@@ -38,6 +38,7 @@ import {
   Save,
   X,
   UtensilsCrossed,
+  AlertTriangle,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useAdminToken } from '@/hooks/admin/useAdminToken';
@@ -332,8 +333,20 @@ function CreateProductDialog({
 
 export function MenuEditor() {
   const { token } = useAdminToken();
-  const { data: categories, isLoading: catLoading } = useAdminCategories(token);
-  const { data: products, isLoading: prodLoading } = useAdminProducts(token);
+  const {
+    data: categories,
+    isLoading: catLoading,
+    isError: catError,
+    error: catErrorObj,
+    refetch: refetchCategories,
+  } = useAdminCategories(token);
+  const {
+    data: products,
+    isLoading: prodLoading,
+    isError: prodError,
+    error: prodErrorObj,
+    refetch: refetchProducts,
+  } = useAdminProducts(token);
   const [filter, setFilter] = useState<'all' | 'available' | 'hidden'>('all');
   const [search, setSearch] = useState('');
 
@@ -362,6 +375,43 @@ export function MenuEditor() {
     return (
       <Card className="p-12 text-center bg-white/[0.02] border-white/10 text-white/40 text-sm">
         Lade Menü …
+      </Card>
+    );
+  }
+
+  // PA-0 Admin Control Center (2026-11-15): vorher zeigte diese Seite bei einem
+  // fehlgeschlagenen Request stillschweigend "0 Gerichte · 0 verfügbar · 0 Kategorien"
+  // — ununterscheidbar von einem wirklich leeren Menü. Die Admin-Routen /api/admin/
+  // categories und /api/admin/products lesen ausschließlich aus Supabase (Commerce-
+  // Authority); ist dieses Projekt nicht erreichbar, muss das hier EHRLICH als Fehler
+  // erscheinen, nicht als "0". Das Customer-Menü selbst ist davon nicht betroffen —
+  // es läuft über einen separaten, bereits bestehenden lokalen Fallback.
+  if (catError || prodError) {
+    const message =
+      (catErrorObj as Error | undefined)?.message ??
+      (prodErrorObj as Error | undefined)?.message ??
+      'Unbekannter Fehler';
+    return (
+      <Card className="p-12 text-center bg-red-500/5 border-red-500/20">
+        <AlertTriangle className="w-8 h-8 text-red-400 mx-auto mb-3" />
+        <p className="text-sm font-medium text-red-300">Menüdaten nicht erreichbar</p>
+        <p className="text-xs text-white/40 mt-1 max-w-md mx-auto">
+          Die Menü-Datenbank (Supabase) antwortet nicht: {message}. Das ist NICHT dasselbe wie
+          ein leeres Menü — die echten Gerichte/Kategorien sind vermutlich vorhanden, aber von
+          hier aus gerade nicht einsehbar/bearbeitbar. Das öffentliche Kunden-Menü ist davon
+          unabhängig und zeigt weiterhin die zuletzt bekannten Daten.
+        </p>
+        <Button
+          size="sm"
+          variant="outline"
+          className="mt-4 border-white/10"
+          onClick={() => {
+            refetchCategories();
+            refetchProducts();
+          }}
+        >
+          Erneut versuchen
+        </Button>
       </Card>
     );
   }

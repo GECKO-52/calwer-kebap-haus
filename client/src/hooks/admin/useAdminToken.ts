@@ -36,11 +36,23 @@ export function useAdminToken(): { token: string | null; setToken: (t: string) =
   return { token, setToken, clear };
 }
 
+// PA-0 Admin Control Center (2026-11-15): manche Admin-Routen (categories, products,
+// voice/agents, …) sprechen direkt mit Supabase. Ist dieses Projekt nicht erreichbar,
+// hängt der DNS-/TCP-Connect-Versuch dort serverseitig ~7s, bevor ein 500 zurückkommt
+// — mit react-querys Default-Retry also ~15s, bevor der Owner überhaupt einen Fehler
+// sieht (gemessen: "Lade Menü …"/"Lade Agents …" stand 15s lang unverändert da, kein
+// Bug, nur ein unbegrenztes Warten). ADMIN_FETCH_TIMEOUT_MS deckelt das clientseitig,
+// damit ein Fehlerzustand spürbar schneller sichtbar wird (CLARITY → SPEED, Mission-
+// Priorität). Für bewusst länger laufende Aktionen (z.B. Bild-Export) kann die/der
+// Aufrufer*in ein eigenes `signal` übergeben, das hat dann Vorrang.
+const ADMIN_FETCH_TIMEOUT_MS = 6000;
+
 export function adminFetch(token: string | null, input: RequestInfo, init: RequestInit = {}) {
   const headers = new Headers(init.headers);
   if (token) headers.set('X-Admin-Token', token);
   if (init.body && !headers.has('Content-Type')) {
     headers.set('Content-Type', 'application/json');
   }
-  return fetch(input, { ...init, headers });
+  const signal = init.signal ?? AbortSignal.timeout(ADMIN_FETCH_TIMEOUT_MS);
+  return fetch(input, { ...init, headers, signal });
 }

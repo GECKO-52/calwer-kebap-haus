@@ -42,6 +42,11 @@ export function useAdminCategories(token: string | null) {
       if (!r.ok) throw new Error(`list categories failed: ${r.status}`);
       return r.json();
     },
+    // PA-0 Admin Control Center (2026-11-15): direkt an Supabase gebunden, ohne
+    // lokalen Fallback — ein Ausfall ist ein ~6s-Timeout (adminFetch), kein
+    // transienter Fehler, den ein sofortiger Retry beheben würde. Kein zweites
+    // ~6s-Warten aufzwingen, bevor der ehrliche Fehlerzustand sichtbar wird.
+    retry: false,
   });
 }
 
@@ -54,6 +59,7 @@ export function useAdminProducts(token: string | null) {
       if (!r.ok) throw new Error(`list products failed: ${r.status}`);
       return r.json();
     },
+    retry: false,
   });
 }
 

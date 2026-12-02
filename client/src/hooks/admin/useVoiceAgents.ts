@@ -28,6 +28,9 @@ export function useVoiceAgents(token: string | null) {
       if (!res.ok) throw new Error(`list failed: ${res.status}`);
       return res.json();
     },
+    // PA-0 Admin Control Center (2026-11-15): siehe useMenu.ts — direkt an Supabase
+    // gebunden, ein Ausfall braucht keinen sofortigen Retry.
+    retry: false,
   });
 }
 

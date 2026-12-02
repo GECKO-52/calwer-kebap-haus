@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import {
-  Plus, Trash2, Pencil, Tag, ToggleLeft, ToggleRight,
+  Plus, Trash2, Pencil, Tag, ToggleLeft, ToggleRight, AlertTriangle,
 } from 'lucide-react'
 import { toast } from 'sonner'
 import type { Deal } from '@shared/deals'
@@ -14,6 +14,12 @@ import { formatDealPrice } from '@shared/deals'
 export function Deals() {
   const [deals, setDeals] = useState<Deal[]>([])
   const [loading, setLoading] = useState(true)
+  // PA-0 Admin Control Center (2026-11-15): vorher verschwand jeder Fetch-Fehler
+  // lautlos im catch-Block und die Seite zeigte "Noch keine Deals angelegt" — exakt
+  // dieselbe Lüge wie beim Menü-Editor, nur dass /api/admin/deals hier tatsächlich
+  // lokal (nicht Supabase) läuft und aktuell wirklich leer ist. Trotzdem: eine
+  // zukünftige Störung muss sichtbar bleiben, nicht als "0 Deals" erscheinen.
+  const [loadError, setLoadError] = useState<string | null>(null)
   const [showForm, setShowForm] = useState(false)
   const [editId, setEditId] = useState<string | null>(null)
 
@@ -29,10 +35,18 @@ export function Deals() {
   })
 
   const fetchDeals = useCallback(async () => {
+    setLoadError(null)
     try {
       const res = await staffFetch('/api/admin/deals')
-      if (res.ok) setDeals(await res.json())
-    } catch { /* ignore */ }
+      if (!res.ok) {
+        setLoadError(`Deals konnten nicht geladen werden (HTTP ${res.status})`)
+        setLoading(false)
+        return
+      }
+      setDeals(await res.json())
+    } catch (e) {
+      setLoadError(e instanceof Error ? e.message : 'Deals konnten nicht geladen werden')
+    }
     setLoading(false)
   }, [])
 
@@ -93,7 +107,8 @@ export function Deals() {
       resetForm()
       fetchDeals()
     } else {
-      toast.error('Fehler beim Speichern')
+      const body = await res.json().catch(() => null)
+      toast.error(body?.error ? `Fehler: ${body.error}` : `Fehler beim Speichern (HTTP ${res.status})`)
     }
   }
 
@@ -118,6 +133,19 @@ export function Deals() {
   }
 
   if (loading) return <div className="text-white/50 text-center py-12">Laden...</div>
+
+  if (loadError) {
+    return (
+      <Card className="p-12 text-center bg-red-500/5 border-red-500/20">
+        <AlertTriangle className="w-8 h-8 text-red-400 mx-auto mb-3" />
+        <p className="text-sm font-medium text-red-300">Deals nicht erreichbar</p>
+        <p className="text-xs text-white/40 mt-1">{loadError}</p>
+        <Button size="sm" variant="outline" className="mt-4 border-white/10" onClick={fetchDeals}>
+          Erneut versuchen
+        </Button>
+      </Card>
+    )
+  }
 
   return (
     <div className="space-y-6">

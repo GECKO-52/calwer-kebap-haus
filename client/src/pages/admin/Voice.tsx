@@ -39,6 +39,7 @@ import {
   MessageSquare,
   HelpCircle,
   Sparkles,
+  AlertTriangle,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useAdminToken } from '@/hooks/admin/useAdminToken';
@@ -267,7 +268,7 @@ function AgentCard({ agent, token }: { agent: VoiceAgent; token: string | null }
 
 export function Voice() {
   const { token } = useAdminToken();
-  const { data: agents, isLoading } = useVoiceAgents(token);
+  const { data: agents, isLoading, isError, error, refetch } = useVoiceAgents(token);
 
   return (
     <div className="space-y-6">
@@ -299,6 +300,22 @@ export function Voice() {
       {isLoading ? (
         <Card className="p-12 text-center bg-white/[0.02] border-white/10 text-white/40 text-sm">
           Lade Agents …
+        </Card>
+      ) : isError ? (
+        // PA-0 Admin Control Center (2026-11-15): dieselbe Lücke wie im Menü-Editor —
+        // /api/admin/voice/agents liest ausschließlich aus Supabase; ein Fehler sah
+        // vorher identisch aus wie "noch keine Agents angelegt". Das ist eine Lüge,
+        // wenn in Wirklichkeit nur die Datenquelle nicht erreichbar ist.
+        <Card className="p-12 text-center bg-red-500/5 border-red-500/20">
+          <AlertTriangle className="w-8 h-8 text-red-400 mx-auto mb-3" />
+          <p className="text-sm font-medium text-red-300">Agents nicht erreichbar</p>
+          <p className="text-xs text-white/40 mt-1 max-w-md mx-auto">
+            {(error as Error | undefined)?.message ?? 'Unbekannter Fehler'} — das ist nicht
+            dasselbe wie „noch keine Agents konfiguriert".
+          </p>
+          <Button size="sm" variant="outline" className="mt-4 border-white/10" onClick={() => refetch()}>
+            Erneut versuchen
+          </Button>
         </Card>
       ) : !agents || agents.length === 0 ? (
         <Card className="p-16 text-center bg-white/[0.02] border-white/10">
