@@ -24,9 +24,11 @@ CREATE INDEX IF NOT EXISTS idx_qr_type ON "qr_codes" (type);
 
 ALTER TABLE "qr_codes" ENABLE ROW LEVEL SECURITY;
 
+DROP POLICY IF EXISTS "anon_read_active" ON "qr_codes";
 CREATE POLICY "anon_read_active" ON "qr_codes"
   FOR SELECT USING (active = TRUE);
 
+DROP POLICY IF EXISTS "service_role_all" ON "qr_codes";
 CREATE POLICY "service_role_all" ON "qr_codes"
   FOR ALL USING (true);
 

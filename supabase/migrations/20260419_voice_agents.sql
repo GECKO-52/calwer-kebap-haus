@@ -44,11 +44,14 @@ CREATE INDEX IF NOT EXISTS idx_voice_conv_status ON "voice_conversations" (statu
 ALTER TABLE "voice_agents" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "voice_conversations" ENABLE ROW LEVEL SECURITY;
 
+DROP POLICY IF EXISTS "anon_read_active_agents" ON "voice_agents";
 CREATE POLICY "anon_read_active_agents" ON "voice_agents"
   FOR SELECT USING (active = TRUE);
+DROP POLICY IF EXISTS "service_role_agents_all" ON "voice_agents";
 CREATE POLICY "service_role_agents_all" ON "voice_agents"
   FOR ALL USING (true);
 
+DROP POLICY IF EXISTS "service_role_conversations_all" ON "voice_conversations";
 CREATE POLICY "service_role_conversations_all" ON "voice_conversations"
   FOR ALL USING (true);
 
