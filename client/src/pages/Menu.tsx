@@ -1,14 +1,11 @@
 import { useCategories, useProducts } from "@/hooks/useMenu";
 import { getProductImage } from "@/lib/productImages";
 import { Button } from "@/components/ui/button";
-import { ShoppingCart, User, Save, Check, LogIn, MapPin } from "lucide-react";
+import { ShoppingCart, User, Save, Check, LogIn, MapPin, Phone, RefreshCw } from "lucide-react";
 import { useLocation } from "wouter";
-import { useState, useEffect } from "react";
+import { useState, useEffect, Suspense, lazy } from "react";
 import { useMotionPreference } from "@/contexts/MotionPreferenceContext";
 
-import Hero3D from "@/components/Hero3D";
-import ScrollDöner from "@/components/ScrollDöner";
-import { CinematicSections } from "@/components/CinematicSections";
 import { ProductCard } from "@/components/ProductCard";
 import OpeningHoursWidget from "@/components/OpeningHoursWidget";
 import XpBadge from "@/components/XpBadge";
@@ -17,22 +14,27 @@ import { toast } from "sonner";
 import { useCart } from "@/contexts/CartContext";
 import CartSidebar from "@/components/CartSidebar";
 import CartFlight from "@/components/CartFlight";
-import UnifiedAssistant from "@/components/UnifiedAssistant";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+
+// PA-0 Emergency Stabilization (2026-11-14), Phase D: Hero3D (Video/3D-Immersiv-Effekt)
+// war fehlerhaft/instabil und wird NICHT repariert, sondern durch ein statisches Bild +
+// klare Marken-/Bestellinformation ersetzt (Owner-Entscheidung). UnifiedAssistant bleibt
+// lazy, da es weiterhin ein Chat/Voice-Widget ist, das der Nutzer erst bei Interaktion
+// braucht — das ändert nichts an der Stabilisierung.
+const UnifiedAssistant = lazy(() => import("@/components/UnifiedAssistant"));
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { loadProfile, saveProfile, type CustomerProfile } from "./MeinKonto";
 import { SplitReveal } from "@/components/SplitReveal";
-import { HorizontalShowcase } from "@/components/HorizontalShowcase";
+import { SignatureShowcase } from "@/components/SignatureShowcase";
 
 export default function Menu() {
-  const { data: categories, isLoading: categoriesLoading } = useCategories();
-  const { data: products, isLoading: productsLoading } = useProducts();
+  const { data: categories, isLoading: categoriesLoading, isError: categoriesError, refetch: refetchCategories } = useCategories();
+  const { data: products, isLoading: productsLoading, isError: productsError, refetch: refetchProducts } = useProducts();
   const [selectedCategory, setSelectedCategory] = useState<number | null>(null);
   const [selectedDiet, setSelectedDiet] = useState<'alle' | 'vegetarisch' | 'vegan' | 'scharf'>('alle');
-  const [orderMode, setOrderMode] = useState<'lieferung' | 'abholung'>('lieferung');
 
-  const { addItem, getTotalItems, setIsOpen } = useCart();
+  const { addItem, getTotalItems, setIsOpen, orderType, setOrderType } = useCart();
   const { reducedMotion, toggleMotion } = useMotionPreference();
   const [, setLocation] = useLocation();
   const [phoneHash] = useState<string | null>(() => {
@@ -86,6 +88,10 @@ export default function Menu() {
   
   const totalItems = getTotalItems();
 
+  // PA-0 Emergency Stabilization, Phase H: LOADING / ERROR / EMPTY / SUCCESS dürfen nicht
+  // gleich aussehen. Vorher fiel ein kompletter API-Ausfall (Supabase UND lokale API)
+  // still auf eine leere Produktliste zurück — der Kunde sah ein leeres Menü, das wie
+  // "Restaurant hat nichts im Angebot" aussah, statt einen erkennbaren, behebbaren Fehler.
   if (categoriesLoading || productsLoading) {
     return (
       <div className="min-h-screen flex items-center justify-center" style={{ background: "#0a0a0a" }}>
@@ -97,13 +103,47 @@ export default function Menu() {
     );
   }
 
+  if (categoriesError || productsError) {
+    return (
+      <div className="min-h-screen flex items-center justify-center px-6" style={{ background: "#0a0a0a" }}>
+        <div className="text-center max-w-sm">
+          <p className="text-sm font-semibold mb-2" style={{ color: "#fff" }}>Speisekarte konnte nicht geladen werden</p>
+          <p className="text-xs mb-6" style={{ color: "rgba(255,255,255,0.4)" }}>
+            Die Verbindung ist gerade gestört. Bitte versuche es erneut, oder ruf uns direkt an.
+          </p>
+          <div className="flex flex-col gap-3 items-center">
+            <button
+              onClick={() => { refetchCategories(); refetchProducts(); }}
+              className="flex items-center gap-2 px-5 py-2.5 text-xs font-bold tracking-[0.2em] uppercase"
+              style={{ background: "#C8A951", color: "#000" }}
+            >
+              <RefreshCw className="h-4 w-4" />
+              Erneut versuchen
+            </button>
+            <a href="tel:07051927587" className="flex items-center gap-2 text-xs tracking-[0.15em] uppercase" style={{ color: "rgba(200,169,81,0.7)" }}>
+              <Phone className="h-3.5 w-3.5" />
+              07051 927587
+            </a>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   const VEGGIE_CAT_IDS = [4, 9]; // Falafel, Salate
   const VEGGIE_KEYWORDS = ['vegetar', 'falafel', 'gemüse', 'caprese', 'margherita', 'funghi', 'quattro formaggi', 'spinat'];
   const VEGAN_KEYWORDS = ['vegan', 'falafel'];
   const SCHARF_KEYWORDS = ['scharf', 'hot', 'peperoni', 'jalapeño', 'chili'];
 
+  // Owner-Feedback: ohne explizit gewähltes Feld zeigte die Seite beim Laden den
+  // gesamten Katalog (alle Kategorien aneinandergehängt) statt nur Best of Month +
+  // Menüs. Seit das "Alle"-Feld entfernt wurde, braucht "kein Feld gewählt" einen
+  // konkreten Default — Menüs-Kategorie statt "alles".
+  const menuCategoryId = categories?.find(c => c.name === "Menüs")?.id ?? null;
+  const effectiveCategory = selectedCategory ?? menuCategoryId;
+
   const filteredProducts = products?.filter(p => {
-    const catMatch = selectedCategory === null || p.categoryId === selectedCategory;
+    const catMatch = effectiveCategory === null || p.categoryId === effectiveCategory;
     if (!catMatch) return false;
     if (selectedDiet === 'alle') return true;
     const nameLower = (p.name + ' ' + (p.description || '')).toLowerCase();
@@ -117,11 +157,85 @@ export default function Menu() {
 
   return (
     <div className="min-h-screen bg-background">
-      {/* 3D Hero Section */}
-      <Hero3D />
+      {/* PA-0 Emergency Stabilization, Phase D: statisches Hero-Bild statt instabilem
+          Video-/3D-Effekt. /images/store-interior-new.jpg ist ein echtes, bereits im
+          Projekt vorhandenes Ladenfoto — bewusst KEIN Fantasie-/Stock-Ersatz. Sobald der
+          Owner ein finales Markenbild liefert, nur diese eine Zeile austauschen. */}
+      <div className="relative" style={{ height: "min(70vh, 560px)", background: "#0a0a0a" }}>
+        <div
+          className="absolute inset-0"
+          style={{
+            backgroundImage: "url(/images/store-interior-new.jpg)",
+            backgroundSize: "cover",
+            backgroundPosition: "center",
+          }}
+        />
+        <div className="absolute inset-0" style={{ background: "linear-gradient(to top, rgba(5,5,5,0.97) 0%, rgba(5,5,5,0.55) 55%, rgba(5,5,5,0.35) 100%)" }} />
+        <div className="absolute inset-0 flex flex-col items-center justify-end text-center px-6 pb-10 sm:pb-14">
+          <p className="text-[10px] tracking-[0.4em] uppercase mb-3" style={{ color: "rgba(200,169,81,0.7)" }}>
+            Calw · Inselgasse 3 · Seit 1994
+          </p>
+          <h1
+            className="font-black leading-none mb-4"
+            style={{ fontFamily: '"Bebas Neue", "Arial Black", sans-serif', fontSize: "clamp(2.2rem, 7vw, 4.5rem)", color: "#fff", letterSpacing: "0.06em" }}
+          >
+            CALWER PIZZA &amp; KEBAP HAUS
+          </h1>
+          {/* PA-0 Owner UX Direction #2: BESTELLEN (primär) → #menu, direkt und schnell.
+              SPEISEKARTE ANSEHEN (sekundär, schwächer gewichtet) → selbes Ziel, da
+              Katalog-Browsing und Bestell-Einstieg in dieser App dieselbe Seite sind.
+              "Usta fragen" hier auf Owner-Wunsch entfernt — Usta bleibt über den
+              schwebenden Button unten rechts erreichbar. */}
+          <div className="flex items-center gap-4 flex-wrap justify-center">
+            <a
+              href="#menu"
+              className="px-6 py-3 text-xs font-bold tracking-[0.25em] uppercase"
+              style={{ background: "#C8A951", color: "#000" }}
+            >
+              Jetzt bestellen
+            </a>
+            <a
+              href="#menu"
+              className="px-5 py-3 text-xs font-bold tracking-[0.2em] uppercase border"
+              style={{ color: "rgba(255,255,255,0.75)", borderColor: "rgba(255,255,255,0.25)" }}
+            >
+              Speisekarte ansehen
+            </a>
+            <a
+              href="tel:07051927587"
+              className="flex items-center gap-2 text-xs font-bold tracking-[0.2em] uppercase"
+              style={{ color: "#fff" }}
+            >
+              <Phone className="h-3.5 w-3.5" />
+              07051 927587
+            </a>
+          </div>
+        </div>
+      </div>
 
-      {/* Sticky Header — direkt nach Video, damit Kunden schnell bestellen können */}
+      {/* PA-0 Cinematic Verification Fixes — Finding #5 (Hero→Signature Übergang):
+          Hero endete bisher exakt an der eigenen Höhe, SignatureShowcase begann im
+          nächsten Pixel — wirkte wie ein harter Schnitt statt ein Übergang. Micro-
+          Polish ohne neues Pin/Parallax/Video/WebGL/Scroll-Engine: nur Atemraum plus
+          derselbe schmale Gold-Trenner, der im Footer schon verwendet wird (rein
+          statisch, keine neue Animation). SignatureShowcase.tsx selbst bleibt
+          unverändert (bereits akzeptierte Struktur). */}
+      <div className="flex justify-center" style={{ background: "#050505", paddingTop: "28px", paddingBottom: "28px" }}>
+        <div style={{ width: "32px", height: "1px", background: "linear-gradient(to right, transparent, #C8A951, transparent)" }} />
+      </div>
+
+      {/* PA-0 Owner-Feedback #2: Signature Food Showcase VOR der Speisekarte/den
+          Order-Controls, strukturell außerhalb jeder Grid-/Kategorie-Logik — genau
+          eine Instanz, siehe SignatureShowcase.tsx für Root-Cause-Details zum
+          ersetzten HorizontalShowcase. */}
+      <SignatureShowcase />
+
+      {/* Sticky Header — Sprungziel für die Hero-CTAs "Jetzt bestellen"/"Speisekarte
+          ansehen" (href="#menu"). Das vorherige #menu-Ziel lag in CinematicSections.tsx
+          (MenuIntro), die seit der Emergency-Stabilization nicht mehr gerendert wird —
+          #menu zeigte dadurch ins Leere. */}
       <header
+        id="menu"
         className="sticky top-0 z-50 border-b"
         style={{
           paddingTop: 'env(safe-area-inset-top, 0px)',
@@ -186,15 +300,6 @@ export default function Menu() {
         </div>
       </header>
 
-      {/* Scroll-triggered Döner animation */}
-      <ScrollDöner />
-
-      {/* Cinematic scroll sections */}
-      <CinematicSections />
-
-      {/* Horizontal scroll showcase — Filmstrip */}
-      <HorizontalShowcase />
-
       {/* Delivery / Pickup Toggle + Diet Filters */}
       <div
         className="sticky z-40 border-b"
@@ -209,13 +314,16 @@ export default function Menu() {
           {/* Row 1: Delivery toggle + Diet filters */}
           <div className="flex items-center justify-between gap-3">
             {/* Lieferung / Abholung */}
-            <div className="flex items-center gap-0 flex-shrink-0" style={{ border: "1px solid rgba(200,169,81,0.2)", overflow: "hidden" }}>
-              {(['lieferung', 'abholung'] as const).map((mode) => {
-                const active = orderMode === mode;
+            <div role="radiogroup" aria-label="Lieferung oder Abholung" className="flex items-center gap-0 flex-shrink-0" style={{ border: "1px solid rgba(200,169,81,0.2)", overflow: "hidden" }}>
+              {(['delivery', 'pickup'] as const).map((mode) => {
+                const active = orderType === mode;
                 return (
                   <button
                     key={mode}
-                    onClick={() => setOrderMode(mode)}
+                    type="button"
+                    role="radio"
+                    aria-checked={active}
+                    onClick={() => setOrderType(mode)}
                     className="text-[9px] tracking-[0.2em] uppercase font-black px-3 py-1.5"
                     style={{
                       background: active ? "#C8A951" : "transparent",
@@ -223,7 +331,7 @@ export default function Menu() {
                       transition: "all 0.2s",
                     }}
                   >
-                    {mode === 'lieferung' ? '🛵 ~35 Min' : '🏃 ~15 Min'}
+                    {mode === 'delivery' ? '🛵 ~35 Min' : '🏃 ~15 Min'}
                   </button>
                 );
               })}
@@ -246,7 +354,9 @@ export default function Menu() {
                     style={{
                       background: active ? "rgba(200,169,81,0.15)" : "transparent",
                       border: `1px solid ${active ? "rgba(200,169,81,0.55)" : "rgba(255,255,255,0.07)"}`,
-                      color: active ? "#C8A951" : "rgba(255,255,255,0.35)",
+                      // PA-0 Owner-Feedback #9: 0.35 auf Schwarz lag bei ~3,1:1 Kontrast
+                      // (WCAG-AA braucht 4,5:1 für so kleinen Text). 0.6 liegt bei ~7,3:1.
+                      color: active ? "#C8A951" : "rgba(255,255,255,0.6)",
                       transition: "all 0.2s",
                     }}
                   >
@@ -265,8 +375,8 @@ export default function Menu() {
             animate={{ opacity: 1 }}
             transition={{ duration: 0.5 }}
           >
-            {[{ id: null as number | null, name: "Alle" }, ...(categories?.map(c => ({ id: c.id, name: c.name })) ?? [])].map((cat, idx) => {
-              const active = selectedCategory === cat.id;
+            {(categories?.map(c => ({ id: c.id as number | null, name: c.name })) ?? []).map((cat, idx) => {
+              const active = effectiveCategory === cat.id;
               return (
                 <motion.button
                   key={cat.id ?? "all"}
@@ -278,7 +388,8 @@ export default function Menu() {
                   style={{
                     background: active ? "rgba(200,169,81,0.15)" : "transparent",
                     border: `1px solid ${active ? "rgba(200,169,81,0.6)" : "rgba(255,255,255,0.08)"}`,
-                    color: active ? "#C8A951" : "rgba(255,255,255,0.4)",
+                    // PA-0 Owner-Feedback #9: 0.4 auf Schwarz lag bei ~3,8:1, unter AA (4,5:1).
+                    color: active ? "#C8A951" : "rgba(255,255,255,0.6)",
                     transition: "all 0.2s",
                   }}
                 >
@@ -291,7 +402,10 @@ export default function Menu() {
       </div>
 
       {/* Best of Month Carousel */}
-      {featuredProducts.length > 0 && (
+      {/* PA-0 Owner-Feedback #6: Best of Month nur im Einstieg ("Alle"), nicht mitten
+          im Category-Flow — sonst wirkt es wie ein zusätzlicher, unpassender Block
+          innerhalb von Pizza/Döner/etc. */}
+      {selectedCategory === null && featuredProducts.length > 0 && (
         <div className="relative overflow-hidden py-8 sm:py-12" style={{ background: "rgba(5,5,5,0.95)", borderBottom: "1px solid rgba(200,169,81,0.1)" }}>
           <div className="container">
             <div className="flex items-center justify-between mb-5">
@@ -368,6 +482,20 @@ export default function Menu() {
           }}
         />
         <div className="fixed inset-0 -z-10 bg-gradient-to-b from-black/60 via-black/50 to-black/70" />
+        {/* PA-0 Phase H: EMPTY (0 Treffer bei aktivem Filter) muss sich sichtbar von
+            SUCCESS unterscheiden — sonst wirkt ein zu enger Filter wie ein Fehler. */}
+        {filteredProducts?.length === 0 ? (
+          <div className="text-center py-16">
+            <p className="text-sm" style={{ color: "rgba(255,255,255,0.5)" }}>Keine Gerichte für diese Auswahl gefunden.</p>
+            <button
+              onClick={() => { setSelectedCategory(null); setSelectedDiet('alle'); }}
+              className="mt-4 text-xs tracking-[0.2em] uppercase"
+              style={{ color: "#C8A951" }}
+            >
+              Filter zurücksetzen
+            </button>
+          </div>
+        ) : (
         <div className="grid grid-cols-2 md:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-6">
           {filteredProducts?.map((product, idx) => (
             <motion.div
@@ -389,30 +517,51 @@ export default function Menu() {
             </motion.div>
           ))}
         </div>
+        )}
       </main>
 
       {/* Unified Assistant (Chat + Voice) */}
-      <UnifiedAssistant />
+      <Suspense fallback={null}>
+        <UnifiedAssistant />
+      </Suspense>
 
       {/* Opening Hours Widget */}
       <OpeningHoursWidget />
 
-
-
       {/* Footer */}
       <footer style={{ background: "#050505", borderTop: "1px solid rgba(200,169,81,0.12)" }}>
-        {/* Big brand name */}
-        <div className="overflow-hidden py-8 text-center" style={{ borderBottom: "1px solid rgba(200,169,81,0.07)" }}>
-          <div style={{
-            fontFamily: '"Bebas Neue", "Arial Black", sans-serif',
-            fontSize: "clamp(4rem, 14vw, 11rem)",
-            color: "rgba(200,169,81,0.06)",
-            letterSpacing: "0.1em",
-            lineHeight: 1,
-            userSelect: "none",
-          }}>
-            CALWER KEBAP HAUS
-          </div>
+        {/* Big brand name — Owner-Wunsch: wie ein Werbebanner von links nach rechts
+            sliden. Gleiche Technik wie die bestehende Marquee in CinematicSections.tsx
+            (Framer Motion, Inhalt dupliziert für nahtlose Schleife), nur Richtung
+            umgekehrt (dort rechts→links). Keine neue Animation-Library. Bei Reduced
+            Motion (OS-Einstellung oder der manuelle "Animationen"-Schalter unten im
+            Footer) steht der Schriftzug ohne Bewegung still statt endlos zu scrollen. */}
+        <div className="overflow-hidden py-8" style={{ borderBottom: "1px solid rgba(200,169,81,0.07)" }}>
+          {(() => {
+            const bannerStyle = {
+              fontFamily: '"Bebas Neue", "Arial Black", sans-serif',
+              fontSize: "clamp(4rem, 14vw, 11rem)",
+              color: "rgba(255,255,255,0.85)",
+              letterSpacing: "0.1em",
+              lineHeight: 1,
+              userSelect: "none" as const,
+            };
+            const bannerText = "CALWER - KEBAP - HAUS -";
+            if (reducedMotion) {
+              return <div className="text-center" style={bannerStyle}>{bannerText}</div>;
+            }
+            return (
+              <motion.div
+                animate={{ x: ["-50%", "0%"] }}
+                transition={{ duration: 22, repeat: Infinity, ease: "linear" }}
+                className="flex whitespace-nowrap"
+                style={{ width: "max-content" }}
+              >
+                <span style={{ ...bannerStyle, paddingRight: "2vw" }}>{bannerText}</span>
+                <span style={{ ...bannerStyle, paddingRight: "2vw" }}>{bannerText}</span>
+              </motion.div>
+            );
+          })()}
         </div>
 
         <div className="container py-10">
@@ -427,7 +576,11 @@ export default function Menu() {
               <div style={{ width: "24px", height: "1px", background: "#C8A951", marginBottom: "12px" }} />
               <p className="text-sm mb-1" style={{ color: "rgba(255,255,255,0.5)" }}>Inselgasse 3</p>
               <p className="text-sm mb-1" style={{ color: "rgba(255,255,255,0.5)" }}>75365 Calw</p>
-              <a href="tel:+4970519275887" className="text-sm mt-2 block" style={{ color: "#C8A951", textDecoration: "none" }}>+49 7051 927587</a>
+              <a href="tel:+4970519275887" className="text-sm mt-2 mb-2 block" style={{ color: "#C8A951", textDecoration: "none" }}>+49 7051 927587</a>
+              <a href="/ueber-uns" className="text-sm block" style={{ color: "rgba(255,255,255,0.35)", textDecoration: "none", transition: "color 0.2s" }}
+                onMouseEnter={e => (e.currentTarget as HTMLAnchorElement).style.color = "#C8A951"}
+                onMouseLeave={e => (e.currentTarget as HTMLAnchorElement).style.color = "rgba(255,255,255,0.35)"}
+              >Über uns</a>
             </motion.div>
             <motion.div
               initial={{ opacity: 0, y: 20 }}
