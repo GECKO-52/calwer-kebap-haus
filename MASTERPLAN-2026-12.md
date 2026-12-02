@@ -100,3 +100,19 @@ Git-Status zeigt **65 geänderte/neue Dateien**, letzter Commit war **11.11.2026
 ---
 
 **Nächster konkreter Schritt (heute):** §2, Punkt 1 — Commit-Sicherung der 65 offenen Dateien, danach Punkt 2 (Supabase-Status).
+
+---
+
+## 5. Update 02.12.2026 — Supabase reaktiviert, echte RLS-Lücke gefunden und geschlossen
+
+**§2 Punkt 1 (Commits sichern) ist erledigt** — 65 unversionierte Dateien in 7 thematische Commits aufgeteilt, `git status` clean, TypeCheck grün.
+
+**§2 Punkt 2 (Supabase-Status) ist geklärt, aber anders als erwartet:** Das alte Projekt (`hxyweprisofdhgiibnrx`, "calwer-kebap-haus") bleibt pausiert. Die App läuft jetzt auf einem **zweiten, aktiven Projekt** in derselben Organisation: `ufakcslseaeqmvtpnrqe` ("calwer-kebap.ai", eu-west-1) — `.env` entsprechend aktualisiert (URL, anon/publishable key, service role key).
+
+**Kritischer Fund:** Dieses zweite Projekt hatte zwar Schema+Daten (Stand ca. März/April 2026), aber **keine der 11.11.-Security-Fixes** waren dort wirksam — trotz erfolgreichem `supabase db push` aller 6 Migrationen blieb `orders`/`orderItems` für den `anon`-Key voll les- und schreibbar (live verifiziert: PII-Leck + anonymer INSERT mit HTTP 201). Ursache doppelt: (1) historisch abweichend benannte Alt-Policies, die kein `DROP POLICY IF EXISTS` traf; (2) ein Bug in `orders_service_all`/`orderitems_service_all` selbst — `WITH CHECK (true)` statt Rollenprüfung, wirkungslos gegen INSERT. Neue Migration `20261202_fix_realworld_orders_trust_boundary.sql` behebt beides, live gegen `pg_policy` verifiziert.
+
+**Neuer, niedrigerer Nebenbefund:** `service_role_all` in `qr_codes`/`voice_agents`/`voice_conversations` hat ebenfalls `USING (true)` ohne Rollenprüfung — strukturell derselbe Fehler, aber keine Kunden-PII betroffen. Noch offen.
+
+**Technische Lektion für künftige Migrationen auf diesem Projekt:** Die Supabase-CLI 2.24.3 verwechselt beim `db push`/`migration list`-Abgleich lokale Versions-Präfixe, wenn eine Version exakter String-Präfix einer anderen ist (z. B. `20260418` vs. `20260418120000`) — Versionen dürfen einander nie als Präfix enthalten.
+
+**Nächster konkreter Schritt:** §2 Punkt 3 (`main` vs. `feat/qr-hub` entscheiden) oder der QR/Voice-Policy-Nebenbefund — noch offen, Owner-Entscheidung ausstehend.
