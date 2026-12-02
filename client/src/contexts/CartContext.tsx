@@ -10,6 +10,17 @@ interface CartItem {
   extras?: string[]; // e.g., ["ohne Zwiebeln", "mit Käse"] for döner
 }
 
+/**
+ * Slice 1, Phase E: Lieferung/Abholung war vorher zweimal unabhängig gehalten
+ * (Menu.tsx: `orderMode: 'lieferung' | 'abholung'`, rein kosmetisch ohne Wirkung;
+ * Checkout.tsx: `orderType: 'delivery' | 'pickup'`, autoritativ für den Checkout) —
+ * zwei konkurrierende Wahrheiten mit sogar unterschiedlichem Werte-Vokabular. Jetzt
+ * eine gemeinsame Quelle hier im CartContext, mit denselben Werten wie der Server
+ * (`shared/order-validation.ts` OrderInputSchema.orderType), persistiert wie der
+ * Warenkorb selbst, damit der Zustand Menu → Product → Cart → Checkout überlebt.
+ */
+export type OrderType = 'delivery' | 'pickup';
+
 interface CartContextType {
   items: CartItem[];
   addItem: (item: Omit<CartItem, 'quantity'>) => void;
@@ -20,11 +31,14 @@ interface CartContextType {
   getTotalItems: () => number;
   isOpen: boolean;
   setIsOpen: (open: boolean) => void;
+  orderType: OrderType;
+  setOrderType: (type: OrderType) => void;
 }
 
 const CartContext = createContext<CartContextType | undefined>(undefined);
 
 const CART_STORAGE_KEY = 'calwer_cart';
+const ORDER_TYPE_STORAGE_KEY = 'calwer_order_type';
 
 export function CartProvider({ children }: { children: ReactNode }) {
   const [items, setItems] = useState<CartItem[]>(() => {
@@ -36,6 +50,14 @@ export function CartProvider({ children }: { children: ReactNode }) {
     }
   });
   const [isOpen, setIsOpen] = useState(false);
+  const [orderType, setOrderTypeState] = useState<OrderType>(() => {
+    try {
+      const stored = localStorage.getItem(ORDER_TYPE_STORAGE_KEY);
+      return stored === 'pickup' ? 'pickup' : 'delivery';
+    } catch {
+      return 'delivery';
+    }
+  });
 
   useEffect(() => {
     try {
@@ -44,6 +66,15 @@ export function CartProvider({ children }: { children: ReactNode }) {
       // localStorage not available (e.g. private mode quota)
     }
   }, [items]);
+
+  const setOrderType = (type: OrderType) => {
+    setOrderTypeState(type);
+    try {
+      localStorage.setItem(ORDER_TYPE_STORAGE_KEY, type);
+    } catch {
+      // localStorage not available (e.g. private mode quota)
+    }
+  };
 
   const extrasKey = (e?: string[]) => (e ?? []).slice().sort().join('|');
 
@@ -110,6 +141,8 @@ export function CartProvider({ children }: { children: ReactNode }) {
         getTotalItems,
         isOpen,
         setIsOpen,
+        orderType,
+        setOrderType,
       }}
     >
       {children}

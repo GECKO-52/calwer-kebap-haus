@@ -1,5 +1,6 @@
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { Spinner } from "@/components/ui/spinner";
 import NotFound from "@/pages/NotFound";
 import { Route, Switch } from "wouter";
 import ErrorBoundary from "./components/ErrorBoundary";
@@ -9,47 +10,66 @@ import CookieBanner from "./components/CookieBanner";
 import CinematicCursor from "./components/CinematicCursor";
 import AtmosphereLayer from "./components/AtmosphereLayer";
 import StickyCartBar from "./components/StickyCartBar";
-import { useEffect, useRef, useState } from "react";
+import { Suspense, useEffect, useRef, useState, lazy } from "react";
 import { useScrollVelocity } from "./hooks/useScrollVelocity";
 import { AnimatePresence, motion } from "framer-motion";
 import { useLocation } from "wouter";
 import Menu from "./pages/Menu";
 import Checkout from "./pages/Checkout";
-import AdminShell from "./pages/admin/Shell";
-import PrintOrder from "./pages/PrintOrder";
-import ScanRedirect from "./pages/ScanRedirect";
-import FahrerHome from "./pages/FahrerHome";
-import FahrerLieferung from "./pages/FahrerLieferung";
-import FahrerScan from "./pages/FahrerScan";
 import Impressum from "./pages/Impressum";
 import Datenschutz from "./pages/Datenschutz";
+import UeberUns from "./pages/UeberUns";
 import AGB from "./pages/AGB";
 import KiTransparenz from "./pages/KiTransparenz";
 import OrderTracking from "./pages/OrderTracking";
 import MeinKonto from "./pages/MeinKonto";
 
+// Slice 1, Phase G: Admin/Driver/Print sind Operations-/Betriebsoberflächen, die ein
+// Customer-Besucher nie aufruft — vorher lud JEDER Besucher (auch mobil) deren Code
+// im selben Hauptbundle mit (u. a. recharts fürs Admin-Analytics, Leaflet fürs
+// Fahrer-Tracking). React.lazy + Suspense trennt das in eigene Chunks, die erst beim
+// tatsächlichen Aufruf dieser Routen geladen werden. Menu/Checkout/Tracking/Konto
+// bleiben eager, weil sie der Customer-Critical-Path sind.
+const AdminShell = lazy(() => import("./pages/admin/Shell"));
+const PrintOrder = lazy(() => import("./pages/PrintOrder"));
+const ScanRedirect = lazy(() => import("./pages/ScanRedirect"));
+const FahrerHome = lazy(() => import("./pages/FahrerHome"));
+const FahrerLieferung = lazy(() => import("./pages/FahrerLieferung"));
+const FahrerScan = lazy(() => import("./pages/FahrerScan"));
+
+function RouteFallback() {
+  return (
+    <div className="flex items-center justify-center min-h-screen" role="status" aria-label="Seite wird geladen">
+      <Spinner className="size-8 text-primary" />
+    </div>
+  );
+}
+
 function Router() {
   return (
-    <Switch>
-      <Route path={"/"} component={Menu} />
-      <Route path={"/menu"} component={Menu} />
-      <Route path={"/checkout"} component={Checkout} />
-      <Route path={"/admin"} component={AdminShell} />
-      <Route path={"/admin/:rest*"} component={AdminShell} />
-      <Route path={"/print/order/:id"} component={PrintOrder} />
-      <Route path={"/scan/:token"} component={ScanRedirect} />
-      <Route path={"/fahrer"} component={FahrerHome} />
-      <Route path={"/fahrer/scan"} component={FahrerScan} />
-      <Route path={"/fahrer/lieferung/:id"} component={FahrerLieferung} />
-      <Route path={"/impressum"} component={Impressum} />
-      <Route path={"/datenschutz"} component={Datenschutz} />
-      <Route path={"/agb"} component={AGB} />
-      <Route path={"/ki-transparenz"} component={KiTransparenz} />
-      <Route path={"/bestellung/:token"} component={OrderTracking} />
-      <Route path={"/mein-konto"} component={MeinKonto} />
-      <Route path={"/404"} component={NotFound} />
-      <Route component={NotFound} />
-    </Switch>
+    <Suspense fallback={<RouteFallback />}>
+      <Switch>
+        <Route path={"/"} component={Menu} />
+        <Route path={"/menu"} component={Menu} />
+        <Route path={"/checkout"} component={Checkout} />
+        <Route path={"/admin"} component={AdminShell} />
+        <Route path={"/admin/:rest*"} component={AdminShell} />
+        <Route path={"/print/order/:id"} component={PrintOrder} />
+        <Route path={"/scan/:token"} component={ScanRedirect} />
+        <Route path={"/fahrer"} component={FahrerHome} />
+        <Route path={"/fahrer/scan"} component={FahrerScan} />
+        <Route path={"/fahrer/lieferung/:id"} component={FahrerLieferung} />
+        <Route path={"/impressum"} component={Impressum} />
+        <Route path={"/datenschutz"} component={Datenschutz} />
+        <Route path={"/ueber-uns"} component={UeberUns} />
+        <Route path={"/agb"} component={AGB} />
+        <Route path={"/ki-transparenz"} component={KiTransparenz} />
+        <Route path={"/bestellung/:token"} component={OrderTracking} />
+        <Route path={"/mein-konto"} component={MeinKonto} />
+        <Route path={"/404"} component={NotFound} />
+        <Route component={NotFound} />
+      </Switch>
+    </Suspense>
   );
 }
 

@@ -15,7 +15,10 @@ import { BUSINESS, getDeliveryFee } from '@shared/business';
 import { loadProfile } from './MeinKonto';
 
 export default function Checkout() {
-  const { items, getTotalPrice, clearCart } = useCart();
+  // Slice 1, Phase E: orderType kommt jetzt aus demselben CartContext, den Menu.tsx
+  // schreibt — vorher hatte Checkout hier einen eigenen, unabhängigen State, der die
+  // Auswahl aus Menu.tsx nicht übernahm.
+  const { items, getTotalPrice, clearCart, orderType, setOrderType } = useCart();
   const [, setLocation] = useLocation();
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [orderComplete, setOrderComplete] = useState(false);
@@ -24,7 +27,6 @@ export default function Checkout() {
   const [postOrderEmail, setPostOrderEmail] = useState('');
   const [postOrderEmailSaved, setPostOrderEmailSaved] = useState(false);
 
-  const [orderType, setOrderType] = useState<'delivery' | 'pickup'>('delivery');
   const [requestedTime, setRequestedTime] = useState<'asap' | 'scheduled'>('asap');
   const [scheduledTime, setScheduledTime] = useState('');
 
@@ -197,6 +199,13 @@ export default function Checkout() {
     createOrderMutation.mutate(
       {
         ...formData,
+        // P0 Order Creation Blocker (2026-11-15): orderType kommt seit Slice 1 Phase E
+        // aus CartContext statt aus formData (siehe Kommentar oben), wurde hier aber nie
+        // in den Request aufgenommen. Server-Schema defaultet ein fehlendes orderType
+        // auf 'delivery' und verlangt dann deliveryStreet/-HouseNumber als Pflichtfeld —
+        // bei Abholung lässt die UI diese Felder aber bewusst leer. Jede Abholbestellung
+        // scheiterte dadurch deterministisch mit 400 INVALID_INPUT.
+        orderType,
         deliveryNotes: mergedNotes,
         items: orderItems,
         totalAmount: subtotal,
@@ -224,8 +233,16 @@ export default function Checkout() {
             .catch(() => { /* gamification optional */ });
           toast.success('Bestellung erfolgreich aufgegeben!');
         },
-        onError: () => {
-          toast.error('Bestellung konnte nicht aufgegeben werden. Bitte versuche es erneut oder ruf uns an: +49 7051 927587');
+        onError: (error: unknown) => {
+          // P0 Order Creation Blocker: useCreateOrder() liefert jetzt die sichere
+          // Server-Validierungsnachricht in error.message (z.B. "Mindestbestellwert
+          // für Lieferung nicht erreicht."), statt immer denselben generischen Satz zu
+          // zeigen. Fällt nur auf den generischen Text zurück, wenn der Server (noch)
+          // keine spezifische Nachricht lieferte (z.B. Netzwerkfehler).
+          const message = error instanceof Error && error.message
+            ? error.message
+            : 'Bestellung konnte nicht aufgegeben werden. Bitte versuche es erneut oder ruf uns an: +49 7051 927587';
+          toast.error(message);
           setIsSubmitting(false);
         },
       }
@@ -327,12 +344,12 @@ export default function Checkout() {
             <p style={{ fontFamily: '"Bebas Neue", sans-serif', fontSize: '3.5rem', color: GOLD, letterSpacing: '0.1em', marginBottom: '1.5rem', lineHeight: 1 }}>KASSE</p>
 
             {/* Order Type Toggle */}
-            <div style={{ display: 'flex', gap: 4, marginBottom: '1.5rem', background: '#111', border: '1px solid rgba(200,169,81,0.12)', padding: 4 }}>
-              <button type="button" onClick={() => setOrderType('delivery')} style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, padding: '0.75rem', border: 'none', cursor: 'pointer', fontSize: '0.875rem', fontWeight: 600, transition: 'all 0.2s', ...(orderType === 'delivery' ? { background: GOLD, color: '#000' } : { background: 'transparent', color: 'rgba(255,255,255,0.4)' }) }}>
+            <div role="radiogroup" aria-label="Lieferung oder Abholung" style={{ display: 'flex', gap: 4, marginBottom: '1.5rem', background: '#111', border: '1px solid rgba(200,169,81,0.12)', padding: 4 }}>
+              <button type="button" role="radio" aria-checked={orderType === 'delivery'} onClick={() => setOrderType('delivery')} style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, padding: '0.75rem', border: 'none', cursor: 'pointer', fontSize: '0.875rem', fontWeight: 600, transition: 'all 0.2s', ...(orderType === 'delivery' ? { background: GOLD, color: '#000' } : { background: 'transparent', color: 'rgba(255,255,255,0.4)' }) }}>
                 <Bike style={{ width: 16, height: 16 }} />
                 Lieferung
               </button>
-              <button type="button" onClick={() => setOrderType('pickup')} style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, padding: '0.75rem', border: 'none', cursor: 'pointer', fontSize: '0.875rem', fontWeight: 600, transition: 'all 0.2s', ...(orderType === 'pickup' ? { background: GOLD, color: '#000' } : { background: 'transparent', color: 'rgba(255,255,255,0.4)' }) }}>
+              <button type="button" role="radio" aria-checked={orderType === 'pickup'} onClick={() => setOrderType('pickup')} style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, padding: '0.75rem', border: 'none', cursor: 'pointer', fontSize: '0.875rem', fontWeight: 600, transition: 'all 0.2s', ...(orderType === 'pickup' ? { background: GOLD, color: '#000' } : { background: 'transparent', color: 'rgba(255,255,255,0.4)' }) }}>
                 <ShoppingBag style={{ width: 16, height: 16 }} />
                 Selbst abholen
               </button>
@@ -482,11 +499,11 @@ export default function Checkout() {
                 <Clock style={{ color: GOLD, width: 18, height: 18 }} />
                 {orderType === 'delivery' ? 'LIEFERZEIT' : 'ABHOLZEIT'}
               </p>
-              <div style={{ display: 'flex', gap: 4, marginBottom: '1rem', background: '#0a0a0a', border: '1px solid rgba(200,169,81,0.1)', padding: 4 }}>
-                <button type="button" onClick={() => setRequestedTime('asap')} style={{ flex: 1, padding: '0.6rem 0.5rem', border: 'none', cursor: 'pointer', fontSize: '0.8rem', fontWeight: 600, transition: 'all 0.2s', ...(requestedTime === 'asap' ? { background: GOLD, color: '#000' } : { background: 'transparent', color: 'rgba(255,255,255,0.4)' }) }}>
+              <div role="radiogroup" aria-label="Sofort oder geplante Uhrzeit" style={{ display: 'flex', gap: 4, marginBottom: '1rem', background: '#0a0a0a', border: '1px solid rgba(200,169,81,0.1)', padding: 4 }}>
+                <button type="button" role="radio" aria-checked={requestedTime === 'asap'} onClick={() => setRequestedTime('asap')} style={{ flex: 1, padding: '0.6rem 0.5rem', border: 'none', cursor: 'pointer', fontSize: '0.8rem', fontWeight: 600, transition: 'all 0.2s', ...(requestedTime === 'asap' ? { background: GOLD, color: '#000' } : { background: 'transparent', color: 'rgba(255,255,255,0.4)' }) }}>
                   {orderType === 'delivery' ? '~30–45 Min.' : '~20 Min.'}
                 </button>
-                <button type="button" onClick={() => setRequestedTime('scheduled')} style={{ flex: 1, padding: '0.6rem 0.5rem', border: 'none', cursor: 'pointer', fontSize: '0.8rem', fontWeight: 600, transition: 'all 0.2s', ...(requestedTime === 'scheduled' ? { background: GOLD, color: '#000' } : { background: 'transparent', color: 'rgba(255,255,255,0.4)' }) }}>
+                <button type="button" role="radio" aria-checked={requestedTime === 'scheduled'} onClick={() => setRequestedTime('scheduled')} style={{ flex: 1, padding: '0.6rem 0.5rem', border: 'none', cursor: 'pointer', fontSize: '0.8rem', fontWeight: 600, transition: 'all 0.2s', ...(requestedTime === 'scheduled' ? { background: GOLD, color: '#000' } : { background: 'transparent', color: 'rgba(255,255,255,0.4)' }) }}>
                   Uhrzeit wählen
                 </button>
               </div>
