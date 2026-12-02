@@ -3,10 +3,10 @@ import { DriverGate } from '@/components/fahrer/DriverGate';
 import { useLocation, useRoute } from 'wouter';
 import { type Order } from '@/lib/supabase';
 import { staffFetch } from '@/lib/staffFetch';
-import type { OrderItemRow } from '@/hooks/useOrders';
+import { useUpdateOrderStatus, type OrderItemRow } from '@/hooks/useOrders';
 import { Button } from '@/components/ui/button';
 import { FahrerShell } from '@/components/fahrer/FahrerShell';
-import { CheckCircle2, Phone, Loader2, AlertTriangle, Navigation, MapPin } from 'lucide-react';
+import { CheckCircle2, Phone, Loader2, AlertTriangle, Navigation, MapPin, Bike } from 'lucide-react';
 
 const SHOP_ADDRESS = 'Inselgasse 3, 75365 Calw, Germany';
 
@@ -19,9 +19,15 @@ function FahrerLieferungInner() {
   const [items, setItems] = useState<OrderItemRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [delivering, setDelivering] = useState(false);
+  // P0 Driver Handoff & Navigation Contract (2026-11-15): actionError ist bewusst
+  // getrennt von error — ein fehlgeschlagener "Fahrt starten"/"Zugestellt"-Tap darf
+  // nicht die ganze Order-Ansicht durch den Lade-Fehler-Screen ersetzen (vorheriger
+  // Bug: setError() in markDelivered() löste denselben Full-Page-Error wie ein
+  // kompletter Ladefehler aus).
+  const [actionError, setActionError] = useState<string | null>(null);
   const [gpsStatus, setGpsStatus] = useState<'idle' | 'tracking' | 'denied'>('idle');
   const watchIdRef = useRef<number | null>(null);
+  const updateStatus = useUpdateOrderStatus();
 
   useEffect(() => {
     if (!Number.isFinite(orderId)) {
@@ -82,28 +88,45 @@ function FahrerLieferungInner() {
     };
   }, [orderId, order?.status, order?.orderNumber, order?.customerName]);
 
-  async function markDelivered() {
+  // P0 Driver Handoff & Navigation Contract (2026-11-15): explizite Bestätigung
+  // setzt 'delivering' — nicht mehr der QR-Scan allein (siehe ScanRedirect.tsx).
+  // requireSequence:true lässt den Server zusätzlich prüfen, dass der Vorher-Status
+  // sinnvoll ist (nicht z.B. schon 'delivered').
+  function startDelivering() {
     if (!order) return;
-    setDelivering(true);
-    const res = await staffFetch(`/api/orders/${order.id}/status`, {
-      method: 'PATCH',
-      body: JSON.stringify({ status: 'delivered' }),
-    });
-    if (!res.ok) {
-      setError('Konnte nicht als geliefert markieren');
-      setDelivering(false);
-      return;
-    }
-    // Zahlungsstatus wird serverseitig entschieden (Bar → "paid" bei Zustellung,
-    // siehe server/orders-local.ts updateOrderStatus) — hier nur optimistisch gespiegelt.
-    setOrder({
-      ...order,
-      status: 'delivered',
-      paymentStatus: order.paymentMethod === 'cash' ? 'paid' : order.paymentStatus,
-    });
-    setDelivering(false);
-    // Nach Erfolg zur Tour-Übersicht
-    setTimeout(() => navigate('/fahrer'), 800);
+    setActionError(null);
+    updateStatus.mutate(
+      { orderId: order.id, status: 'delivering', requireSequence: true },
+      {
+        onSuccess: () => setOrder(o => (o ? { ...o, status: 'delivering' } : o)),
+        onError: (err: unknown) => {
+          setActionError(err instanceof Error ? err.message : 'Fahrt konnte nicht gestartet werden');
+        },
+      },
+    );
+  }
+
+  function markDelivered() {
+    if (!order) return;
+    setActionError(null);
+    updateStatus.mutate(
+      { orderId: order.id, status: 'delivered', requireSequence: true },
+      {
+        onSuccess: () => {
+          // Zahlungsstatus wird serverseitig entschieden (Bar → "paid" bei Zustellung,
+          // siehe server/orders-local.ts updateOrderStatus) — hier nur optimistisch gespiegelt.
+          setOrder(o =>
+            o
+              ? { ...o, status: 'delivered', paymentStatus: o.paymentMethod === 'cash' ? 'paid' : o.paymentStatus }
+              : o,
+          );
+          setTimeout(() => navigate('/fahrer'), 800);
+        },
+        onError: (err: unknown) => {
+          setActionError(err instanceof Error ? err.message : 'Konnte nicht als geliefert markieren');
+        },
+      },
+    );
   }
 
   function callCustomer() {
@@ -132,6 +155,24 @@ function FahrerLieferungInner() {
     );
   }
 
+  // P0 Order Type + Pickup Workflow (2026-11-15): diese Seite ist ausschließlich für
+  // Lieferungen gebaut (Route, GPS, "Zugestellt"). Eine Pickup-Order hat keinen
+  // Fahrer — defensive Sperre, falls jemand die URL direkt mit einer Pickup-Order-ID
+  // aufruft (z.B. über die Tour-Liste hinaus).
+  if (order.orderType !== 'delivery') {
+    return (
+      <FahrerShell>
+        <div className="min-h-[60vh] flex flex-col items-center justify-center gap-3 p-6 text-center">
+          <AlertTriangle className="w-12 h-12 text-amber-400" />
+          <div className="text-lg font-semibold">Keine Lieferung</div>
+          <p className="text-sm text-white/50">
+            Bestellung {order.orderNumber} ist eine Abholung — dafür ist kein Fahrer vorgesehen.
+          </p>
+        </div>
+      </FahrerShell>
+    );
+  }
+
   const isDelivered = order.status === 'delivered';
 
   // Maps-URLs als Universal-Links (HTTPS) — funktionieren von HTTPS-Seiten zuverlässig
@@ -140,7 +181,13 @@ function FahrerLieferungInner() {
   const destEnc = encodeURIComponent(dest);
   const startEnc = encodeURIComponent(SHOP_ADDRESS);
   const appleMapsUrl = `https://maps.apple.com/?saddr=${startEnc}&daddr=${destEnc}&dirflg=d`;
-  const googleMapsUrl = `https://www.google.com/maps/dir/?api=1&origin=${startEnc}&destination=${destEnc}&travelmode=driving`;
+  // P0 Driver Handoff & Navigation Contract (2026-11-15): KEIN hart gesetztes origin
+  // mehr — der Fahrer startet nicht zwingend vom Shop aus (z.B. nach der vorigen
+  // Lieferung). Ohne origin nutzt Google Maps den aktuellen Gerätestandort.
+  // dir_action=navigate startet direkt die Turn-by-Turn-Navigation statt nur die
+  // Routenvorschau zu zeigen.
+  const googleMapsUrl = `https://www.google.com/maps/dir/?api=1&destination=${destEnc}&travelmode=driving&dir_action=navigate`;
+  const canStartDelivering = order.status !== 'delivering' && order.status !== 'delivered';
 
   return (
     <FahrerShell>
@@ -243,6 +290,25 @@ function FahrerLieferungInner() {
         className="fixed bottom-0 left-0 right-0 bg-neutral-900/95 backdrop-blur border-t border-white/10 p-3 space-y-2"
         style={{ paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 12px)' }}
       >
+        {actionError && (
+          <div className="rounded-md bg-red-500/15 border border-red-400/40 px-3 py-2 text-sm text-red-300">
+            {actionError}
+          </div>
+        )}
+
+        {/* P0 Driver Handoff & Navigation Contract (2026-11-15): expliziter Button —
+            nur dieser setzt 'delivering', nie der QR-Scan allein (siehe ScanRedirect.tsx). */}
+        {canStartDelivering && (
+          <Button
+            onClick={startDelivering}
+            disabled={updateStatus.isPending}
+            className="w-full h-14 text-base bg-orange-500 hover:bg-orange-600 active:bg-orange-700 text-white shadow-lg gap-2 disabled:bg-orange-700/50"
+          >
+            {updateStatus.isPending ? <Loader2 className="w-5 h-5 animate-spin" /> : <Bike className="w-5 h-5" />}
+            Fahrt starten
+          </Button>
+        )}
+
         {/* Maps-Buttons IMMER aktiv — Navigation ist Info-Aktion, nicht Status-Change.
             Fahrer könnte z.B. nach Lieferung zurück zur Adresse müssen (Vergessenes). */}
         <div className="grid grid-cols-2 gap-2">
@@ -269,12 +335,15 @@ function FahrerLieferungInner() {
         </div>
         <Button
           onClick={markDelivered}
-          disabled={isDelivered || delivering}
+          disabled={isDelivered || updateStatus.isPending || order.status !== 'delivering'}
           className="w-full h-14 text-base bg-amber-500 hover:bg-amber-600 active:bg-amber-700 text-white shadow-lg gap-2 disabled:bg-amber-700/50"
         >
-          {delivering ? <Loader2 className="w-5 h-5 animate-spin" /> : <CheckCircle2 className="w-5 h-5" />}
+          {updateStatus.isPending ? <Loader2 className="w-5 h-5 animate-spin" /> : <CheckCircle2 className="w-5 h-5" />}
           {isDelivered ? 'Geliefert ✓' : 'Geliefert + Bezahlt'}
         </Button>
+        {!isDelivered && order.status !== 'delivering' && (
+          <div className="text-center text-xs text-white/40">Erst nach „Fahrt starten" möglich.</div>
+        )}
       </div>
     </FahrerShell>
   );

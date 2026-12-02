@@ -43,8 +43,12 @@ describe('toPublicTrackingResponse — Data Minimization, feste Allow-List (P0-1
     for (const forbidden of FORBIDDEN_KEYS) {
       expect(response).not.toHaveProperty(forbidden)
     }
+    // P0 Order Type + Pickup Workflow (2026-11-15): orderType + expectedReadyAt kamen
+    // zur Allow-List dazu — beide sind keine PII (kein Name/Telefon/Adresse), der Kunde
+    // braucht sie aber für die richtige Tracking-Journey (Pickup vs. Delivery) und eine
+    // reale ETA (Mission Punkt 8).
     expect(Object.keys(response).sort()).toEqual(
-      ['createdAt', 'items', 'orderNumber', 'paymentMethod', 'paymentStatus', 'status', 'total'].sort(),
+      ['createdAt', 'expectedReadyAt', 'items', 'orderNumber', 'orderType', 'paymentMethod', 'paymentStatus', 'status', 'total'].sort(),
     )
   })
 

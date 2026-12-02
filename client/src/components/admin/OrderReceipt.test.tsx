@@ -10,6 +10,8 @@ const baseOrder: Order = {
   id: 42,
   orderNumber: 'ORD-7',
   status: 'preparing',
+  orderType: 'delivery',
+  expectedReadyAt: null,
   customerName: 'Hakki Özkelle',
   customerEmail: null,
   customerPhone: '+49 176 70691349',
@@ -104,6 +106,9 @@ describe('OrderReceipt', () => {
     const qr = screen.getByAltText(/QR-Code für Fahrer/i) as HTMLImageElement;
     expect(qr).toBeInTheDocument();
     expect(qr.src).toBe('data:image/png;base64,QR');
-    expect(screen.getByText(/Fahrer scannt für „Unterwegs"/i)).toBeInTheDocument();
+    // P0 Driver Handoff & Navigation Contract (2026-11-15): der Hinweistext beschreibt
+    // jetzt den tatsächlichen Flow (Scan öffnet nur die Lieferung, "Fahrt starten" ist
+    // ein expliziter Tap in der Fahrer-App — kein automatisches "Unterwegs" mehr).
+    expect(screen.getByText(/Scannen → Fahrt starten/i)).toBeInTheDocument();
   });
 });

@@ -7,6 +7,7 @@ interface CreateOrderInput {
   customerName: string;
   customerEmail?: string;
   customerPhone: string;
+  orderType: 'delivery' | 'pickup';
   deliveryStreet: string;
   deliveryHouseNumber: string;
   deliveryFloor?: string;
@@ -43,7 +44,22 @@ export function useCreateOrder() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(localInput),
       });
-      if (!res.ok) throw new Error('Bestellung konnte nicht gespeichert werden');
+      if (!res.ok) {
+        // P0 Order Creation Blocker (2026-11-15): der Server gibt bei Validierungsfehlern
+        // bereits eine sichere, kundentaugliche `error`-Nachricht zurück (siehe
+        // shared/order-validation.ts / server placeOrder() — keine Secrets/Stacktraces,
+        // nur Sätze wie "Mindestbestellwert ... nicht erreicht"). Die bisherige Logik
+        // verschluckte das komplett und zeigte dem Kunden immer denselben generischen
+        // Satz, egal was der Server tatsächlich beanstandete. Developer-Diagnostik
+        // (code/issues/details) geht nur ins Console-Log, nie in die Error-Message.
+        let body: { error?: string; code?: string; issues?: unknown; details?: unknown } | null = null;
+        try { body = await res.json(); } catch { /* kein JSON-Body */ }
+        console.error('[POST /api/orders] rejected', { status: res.status, ...body });
+        const err = new Error(body?.error || 'Bestellung konnte nicht gespeichert werden');
+        (err as any).code = body?.code;
+        (err as any).details = body?.details ?? body?.issues;
+        throw err;
+      }
       return res.json();
     },
   });
@@ -125,13 +141,24 @@ export function useRealtimeOrders() {
 export function useUpdateOrderStatus() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async ({ orderId, status }: { orderId: number; status: Order['status'] }) => {
+    mutationFn: async (
+      { orderId, status, expectedReadyAt, requireSequence }:
+        { orderId: number; status: Order['status']; expectedReadyAt?: string | null; requireSequence?: boolean },
+    ) => {
       const res = await staffFetch(`/api/orders/${orderId}/status`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ status }),
+        body: JSON.stringify({ status, expectedReadyAt, requireSequence }),
       });
-      if (!res.ok) throw new Error('Status-Update fehlgeschlagen');
+      if (!res.ok) {
+        // P0 Order Type + Pickup Workflow: der Server lehnt jetzt Status/orderType-
+        // Kombinationen ab, die für diese Order nicht existieren (z.B. 'delivering' auf
+        // einer Pickup-Order) — diese Nachricht soll im Admin sichtbar sein, nicht in
+        // einem generischen "Status-Update fehlgeschlagen" verschwinden.
+        let body: { error?: string; code?: string } | null = null;
+        try { body = await res.json(); } catch { /* kein JSON-Body */ }
+        throw new Error(body?.error || 'Status-Update fehlgeschlagen');
+      }
       return { success: true };
     },
     onSuccess: () => {

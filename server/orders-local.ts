@@ -5,6 +5,7 @@ import fs from 'fs';
 import crypto from 'crypto';
 import { BUSINESS } from '../shared/business';
 import { resolveDataDir } from './_core/data-dir';
+import { isStatusValidForOrderType, type OrderStatus } from '../shared/orderStatus';
 
 const DATA_DIR = resolveDataDir();
 if (!fs.existsSync(DATA_DIR)) fs.mkdirSync(DATA_DIR, { recursive: true });
@@ -16,6 +17,8 @@ export type LocalOrder = {
   id: number;
   orderNumber: string;
   status: string;
+  /** P0 Order Type Integrity (2026-11-15): vorher nirgends persistiert — siehe createOrder(). */
+  orderType: 'delivery' | 'pickup';
   customerName: string;
   customerEmail: string | null;
   customerPhone: string;
@@ -31,6 +34,8 @@ export type LocalOrder = {
   total: number;
   paymentMethod: string;
   paymentStatus: string;
+  /** Von Küche/Admin beim Annehmen gesetzt (ISO-Timestamp), nicht vom Kunden erfunden. */
+  expectedReadyAt: string | null;
   /** Herkunft: Website oder Telefon-Agent */
   source?: 'web' | 'phone';
   /** Kryptographisch zufälliger Besitznachweis für öffentliches Order-Tracking (P0-1). Niemals PII, niemals erratbar. */
@@ -104,6 +109,8 @@ export function getOrderByScanToken(token: string): LocalOrder | null {
 export type PublicTrackingResponse = {
   orderNumber: string;
   status: string;
+  orderType: 'delivery' | 'pickup';
+  expectedReadyAt: string | null;
   total: number;
   paymentMethod: string;
   paymentStatus: string;
@@ -123,6 +130,8 @@ export function toPublicTrackingResponse(order: LocalOrder, items: LocalOrderIte
   return {
     orderNumber: order.orderNumber,
     status: order.status,
+    orderType: order.orderType,
+    expectedReadyAt: order.expectedReadyAt,
     total: order.total,
     paymentMethod: order.paymentMethod,
     paymentStatus: order.paymentStatus,
@@ -167,6 +176,7 @@ export type CreateOrderInput = {
   totalAmount: number;
   deliveryFee?: number;
   source?: 'web' | 'phone';
+  expectedReadyAt?: string | null;
 };
 
 export function createOrder(
@@ -189,6 +199,14 @@ export function createOrder(
     id: orderId,
     orderNumber,
     status: 'pending',
+    // P0 Order Type Integrity: das hier war der Punkt, an dem `orderType` bisher
+    // komplett verloren ging — `input.orderType` existierte längst (aus der validierten
+    // Anfrage), wurde aber nie auf das gespeicherte Order-Objekt geschrieben. Der
+    // `?? 'delivery'`-Fallback greift NUR für diese interne Funktion (z.B. bestehende
+    // Unit-Tests, die createOrder() direkt ohne orderType aufrufen); der echte
+    // Customer-Pfad (placeOrder → OrderInputSchema) verlangt orderType inzwischen
+    // verpflichtend (kein Zod-Default mehr) und liefert es hier immer explizit.
+    orderType: input.orderType ?? 'delivery',
     trackingToken,
     scanToken,
     customerName: input.customerName,
@@ -207,6 +225,7 @@ export function createOrder(
     paymentMethod: input.paymentMethod,
     paymentStatus: 'pending',
     source: input.source ?? 'web',
+    expectedReadyAt: input.expectedReadyAt ?? null,
     createdAt: now,
     updatedAt: now,
   };
@@ -231,19 +250,67 @@ export function createOrder(
   return { orderId, orderNumber, trackingToken };
 }
 
-export function updateOrderStatus(orderId: number, status: string): boolean {
+export type UpdateOrderStatusResult =
+  | { ok: true }
+  | { ok: false; reason: 'not_found' }
+  | { ok: false; reason: 'invalid_status' }
+  | { ok: false; reason: 'invalid_transition' };
+
+/**
+ * P0 Driver Handoff & Navigation Contract (2026-11-15): für 'delivering'/'delivered'
+ * erlaubte Vorgänger-Status, NUR geprüft wenn der Aufrufer `requireSequence: true`
+ * setzt (siehe unten). Default bleibt bewusst permissiv — Admin-Dropdown und die
+ * bestehenden, bereits grün laufenden Tests (orderTrustBoundary, loyaltyTrustBoundary)
+ * springen teils absichtlich direkt z.B. von 'pending' zu 'delivered', um nur den
+ * Payment-/Loyalty-Seiteneffekt zu prüfen — das bleibt unverändert erlaubt. Die neue
+ * Fahrer-App (FAHRT STARTEN / ZUGESTELLT) fordert die Sequenzprüfung explizit an.
+ */
+const DELIVERY_SEQUENCE_PREDECESSORS: Record<string, readonly string[]> = {
+  delivering: ['pending', 'confirmed', 'preparing', 'ready', 'delivering'],
+  delivered: ['delivering', 'delivered'],
+};
+
+/**
+ * P0 Order Type Integrity (2026-11-15): lehnt jetzt Status/orderType-Kombinationen ab,
+ * die für diese Order gar nicht existieren (z.B. 'delivering' auf einer Pickup-Order,
+ * 'picked_up' auf einer Delivery-Order) — siehe shared/orderStatus.ts
+ * isStatusValidForOrderType(). Verhindert strukturell, dass eine Order jemals in den
+ * Workflow der falschen Fulfillment-Art rutscht.
+ *
+ * `expectedReadyAt` ist optional und getrennt von `status`: Küche/Admin setzen es beim
+ * Annehmen (siehe PATCH /api/orders/:id/status), es beeinflusst aber nie paymentStatus.
+ */
+export function updateOrderStatus(
+  orderId: number,
+  status: string,
+  extra: { expectedReadyAt?: string | null; requireSequence?: boolean } = {},
+): UpdateOrderStatusResult {
   const orders = readOrders();
   const idx = orders.findIndex(o => o.id === orderId);
-  if (idx === -1) return false;
-  orders[idx].status = status;
-  // Zahlungsstatus ist serverseitige Entscheidung, nie clientseitig gesetzt:
-  // Barzahlung gilt erst bei Zustellung als bezahlt.
-  if (status === 'delivered' && orders[idx].paymentMethod === 'cash') {
-    orders[idx].paymentStatus = 'paid';
+  if (idx === -1) return { ok: false, reason: 'not_found' };
+  const order = orders[idx];
+  if (!isStatusValidForOrderType(status, order.orderType)) {
+    return { ok: false, reason: 'invalid_status' };
   }
-  orders[idx].updatedAt = new Date().toISOString();
+  if (extra.requireSequence) {
+    const allowedPredecessors = DELIVERY_SEQUENCE_PREDECESSORS[status];
+    if (allowedPredecessors && !allowedPredecessors.includes(order.status)) {
+      return { ok: false, reason: 'invalid_transition' };
+    }
+  }
+  order.status = status;
+  if (extra.expectedReadyAt !== undefined) order.expectedReadyAt = extra.expectedReadyAt;
+  // Zahlungsstatus ist serverseitige Entscheidung, nie clientseitig gesetzt: Barzahlung
+  // gilt erst bei Zustellung als bezahlt. Mission-Vorgabe (P0 Order Type + Pickup
+  // Workflow, Punkt 10): PaymentStatus und Fulfillment-Status bleiben getrennte
+  // Wahrheiten — bewusst KEINE analoge "picked_up → paid"-Regel hier, keine neue
+  // Payment-Logik in diesem Auftrag.
+  if (status === 'delivered' && order.paymentMethod === 'cash') {
+    order.paymentStatus = 'paid';
+  }
+  order.updatedAt = new Date().toISOString();
   writeOrders(orders);
-  return true;
+  return { ok: true };
 }
 
 const SCAN_DELIVERING_ELIGIBLE: readonly string[] = ['pending', 'confirmed', 'preparing'];
@@ -262,11 +329,16 @@ export function getScanStatusByToken(token: string): { id: number; status: strin
   return { id: order.id, status: order.status };
 }
 
-/** Gleiche Transition wie bisher im Client, jetzt serverseitig, PII-frei und token-gebunden. */
+/**
+ * Gleiche Transition wie bisher im Client, jetzt serverseitig, PII-frei und token-gebunden.
+ * P0 Order Type + Pickup Workflow: Pickup-Orders haben keinen Fahrer und keinen
+ * Fahrer-Scan — ein Scan auf einer Pickup-Order ist daher ein No-Op (Status bleibt
+ * unverändert), nie ein Rutsch in 'delivering'.
+ */
 export function transitionToDeliveringByToken(token: string): { id: number; status: string } | null {
   const order = getOrderByScanToken(token);
   if (!order) return null;
-  if (SCAN_DELIVERING_ELIGIBLE.includes(order.status)) {
+  if (order.orderType === 'delivery' && SCAN_DELIVERING_ELIGIBLE.includes(order.status)) {
     updateOrderStatus(order.id, 'delivering');
     return { id: order.id, status: 'delivering' };
   }

@@ -36,7 +36,7 @@ import {
 } from "../orders-local";
 import { createQrStoreFromEnv, registerQrRoutes } from "../qr";
 import { mountAdmin } from "../admin";
-import { requireStaffFromEnv, requireAdminRoleFromEnv, staffOptsFromEnv } from "../admin/staff";
+import { requireStaffFromEnv, requireAdminRoleFromEnv, requireCameraOrAdminFromEnv, staffOptsFromEnv } from "../admin/staff";
 import { registerSettingsRoutes } from "../settings.route";
 import { OrderInputSchema, ORDER_ERROR, validateOrder } from "../../shared/order-validation";
 import { createDeliveryChecker } from "../delivery";
@@ -192,14 +192,11 @@ async function startServer() {
   // OAuth callback under /api/oauth/callback
   registerOAuthRoutes(app);
 
-  // Universal QR hub: /q/:slug resolves marketing, table, flyer, karton, social QRs
-  const qrStore = createQrStoreFromEnv();
-  if (qrStore) {
-    registerQrRoutes(app, qrStore);
-    logger.info("QR hub mounted at /q/:slug");
-  } else {
-    logger.warn("QR hub disabled: missing VITE_SUPABASE_URL or VITE_SUPABASE_ANON_KEY");
-  }
+  // Universal QR hub: /q/:slug resolves marketing, table, flyer, karton, social QRs.
+  // Always backed by a usable store (Supabase+local-fallback, or local-only) — see
+  // createQrStoreFromEnv().
+  registerQrRoutes(app, createQrStoreFromEnv());
+  logger.info("QR hub mounted at /q/:slug");
 
   // Admin API: /api/admin/* (QR management, later: orders, drivers, wallet)
   if (mountAdmin(app)) {
@@ -521,8 +518,11 @@ async function startServer() {
   app.patch("/api/orders/:id/status", requireStaffFromEnv(), (req, res) => {
     try {
       const id = parseInt(req.params.id);
-      const { status } = req.body;
+      const { status, expectedReadyAt, requireSequence } = req.body;
       if (!status) return res.status(400).json({ error: 'Status fehlt' });
+      if (expectedReadyAt !== undefined && expectedReadyAt !== null && Number.isNaN(Date.parse(expectedReadyAt))) {
+        return res.status(400).json({ error: 'expectedReadyAt ist kein gültiger Zeitstempel' });
+      }
       // Loyalty-XP wird ausschließlich hier serverseitig ausgelöst, einmalig beim
       // ERSTEN Übergang zu 'delivered' (P0-4) — nie vom Client behauptet, siehe
       // server/loyalty.ts. Der Vorher-Status muss vor dem Update gelesen werden,
@@ -530,8 +530,25 @@ async function startServer() {
       // zweiten Trigger auslöst (zusätzlich zur Idempotenz im Ledger selbst).
       const before = getOrderById(id);
       const wasAlreadyDelivered = before?.status === 'delivered';
-      const ok = updateOrderStatus(id, status);
-      if (!ok) return res.status(404).json({ error: 'Bestellung nicht gefunden' });
+      // P0 Order Type Integrity: updateOrderStatus() lehnt jetzt Status ab, die zum
+      // orderType dieser Order nicht passen (z.B. 'delivering' auf einer Pickup-Order).
+      // P0 Driver Handoff & Navigation Contract: requireSequence=true (von der Fahrer-App
+      // für "Fahrt starten"/"Zugestellt" gesetzt) lehnt zusätzlich einen unsinnigen
+      // Vorher-Status ab (z.B. "delivered" ohne vorheriges "delivering").
+      const result = updateOrderStatus(id, status, { expectedReadyAt, requireSequence: Boolean(requireSequence) });
+      if (!result.ok) {
+        if (result.reason === 'not_found') return res.status(404).json({ error: 'Bestellung nicht gefunden' });
+        if (result.reason === 'invalid_transition') {
+          return res.status(409).json({
+            error: `Status "${status}" setzt einen anderen vorherigen Status voraus (aktuell: "${before?.status ?? 'unbekannt'}").`,
+            code: 'INVALID_STATUS_TRANSITION',
+          });
+        }
+        return res.status(409).json({
+          error: `Status "${status}" ist für diese Bestellung (${before?.orderType ?? 'unbekannt'}) nicht gültig.`,
+          code: 'INVALID_STATUS_FOR_ORDER_TYPE',
+        });
+      }
       if (status === 'delivered' && !wasAlreadyDelivered) {
         const delivered = getOrderById(id);
         if (delivered) onOrderDelivered(delivered);
@@ -712,7 +729,12 @@ async function startServer() {
   });
 
   // ── Kamera-Alert: Raspberry Pi → Server → WhatsApp-Benachrichtigung ──
-  app.post("/api/camera/alert", async (req, res) => {
+  // PA-0 Admin Control Center (2026-11-15): war zuvor komplett unauthentifiziert —
+  // jeder im Netz konnte beliebigen Alert-Text (Ereignis/Fahrername/Bestellnummer)
+  // an den Owner-Benachrichtigungskanal schicken. Gleiche Rollen-Infrastruktur wie
+  // printer/voice (fail-closed, kein neuer Auth-Mechanismus): Pi authentifiziert
+  // sich künftig mit CAMERA_API_TOKEN, Admin kommt ebenfalls weiterhin rein.
+  app.post("/api/camera/alert", requireCameraOrAdminFromEnv(), async (req, res) => {
     try {
       const { event, driverName, drinkType, confidence, orderId } = req.body as Record<string, unknown>;
       const lines: string[] = [
@@ -736,7 +758,7 @@ async function startServer() {
 
   // ── Kamera-Status: Heartbeat vom Raspberry Pi ──────────────────
   const cameraStatus = { lastHeartbeat: 0, online: false };
-  app.post("/api/camera/heartbeat", (req, res) => {
+  app.post("/api/camera/heartbeat", requireCameraOrAdminFromEnv(), (req, res) => {
     cameraStatus.lastHeartbeat = Date.now();
     cameraStatus.online = true;
     res.json({ ok: true });

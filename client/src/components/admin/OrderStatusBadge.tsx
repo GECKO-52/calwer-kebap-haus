@@ -1,4 +1,4 @@
-import { Clock, CheckCircle2, Package, Truck, XCircle, type LucideIcon } from 'lucide-react';
+import { Clock, CheckCircle2, Package, Truck, ShoppingBag, XCircle, type LucideIcon } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import {
   getOrderStatusMeta,
@@ -12,6 +12,7 @@ const ICON_MAP: Record<OrderStatusIconName, LucideIcon> = {
   CheckCircle2,
   Package,
   Truck,
+  ShoppingBag,
   XCircle,
 };
 

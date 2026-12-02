@@ -49,7 +49,9 @@ export interface ProductVariant {
 export interface Order {
   id: number;
   orderNumber: string;
-  status: 'pending' | 'confirmed' | 'preparing' | 'delivering' | 'delivered' | 'cancelled';
+  status: 'pending' | 'confirmed' | 'preparing' | 'ready' | 'delivering' | 'delivered' | 'picked_up' | 'cancelled';
+  /** P0 Order Type Integrity (2026-11-15). */
+  orderType: 'delivery' | 'pickup';
   customerName: string;
   customerEmail: string | null;
   customerPhone: string;
@@ -65,6 +67,7 @@ export interface Order {
   total: number;
   paymentMethod: 'cash' | 'card' | 'paypal' | 'online';
   paymentStatus: 'pending' | 'paid' | 'failed';
+  expectedReadyAt: string | null;
   createdAt: string;
   updatedAt: string;
 }

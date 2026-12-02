@@ -11,14 +11,16 @@ import {
 } from '@/components/ui/select';
 import { useEffect, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
-import { ShoppingBag, CheckCircle2, Package, Truck, XCircle, Loader2, Printer } from 'lucide-react';
+import { ShoppingBag, CheckCircle2, Package, Truck, XCircle, Loader2, Printer, Bike, Store } from 'lucide-react';
 import { toast } from 'sonner';
 import { OrderStatusBadge } from '@/components/admin/OrderStatusBadge';
 import {
   ALL_ORDER_STATUSES,
   getOrderStatusMeta,
   isActiveOrder,
+  statusesForOrderType,
   type OrderStatus,
+  type OrderType,
 } from '@shared/orderStatus';
 
 type Status = OrderStatus;
@@ -30,23 +32,36 @@ interface QuickAction {
   color: string;
 }
 
-function quickActions(current: Status): QuickAction[] {
+// P0 Order Type + Pickup Workflow (2026-11-15): EIN Order-System, aber die Aktionen
+// nach "In Zubereitung" unterscheiden sich je orderType — eine Pickup-Order bekommt nie
+// "Unterwegs"/"Geliefert" angeboten (kein Fahrer), eine Delivery-Order nie "Abgeholt".
+// 'pending' wird separat behandelt (siehe AcceptWithTimeRow) — Annehmen braucht jetzt
+// eine Zubereitungszeit, siehe Mission Punkt 7.
+function quickActions(current: Status, orderType: OrderType): QuickAction[] {
+  const cancel: QuickAction = { next: 'cancelled', label: 'Stornieren', icon: XCircle, color: 'bg-red-500/15 hover:bg-red-500/25 text-red-200 border-red-400/40' };
   switch (current) {
-    case 'pending':
-      return [
-        { next: 'confirmed', label: 'Annehmen', icon: CheckCircle2, color: 'bg-blue-500/20 hover:bg-blue-500/30 text-blue-200 border-blue-400/40' },
-        { next: 'cancelled', label: 'Stornieren', icon: XCircle, color: 'bg-red-500/15 hover:bg-red-500/25 text-red-200 border-red-400/40' },
-      ];
     case 'confirmed':
       return [
         { next: 'preparing', label: 'In Zubereitung', icon: Package, color: 'bg-purple-500/20 hover:bg-purple-500/30 text-purple-200 border-purple-400/40' },
-        { next: 'cancelled', label: 'Stornieren', icon: XCircle, color: 'bg-red-500/15 hover:bg-red-500/25 text-red-200 border-red-400/40' },
+        cancel,
       ];
     case 'preparing':
       return [
-        { next: 'delivering', label: 'Unterwegs', icon: Truck, color: 'bg-orange-500/20 hover:bg-orange-500/30 text-orange-200 border-orange-400/40' },
-        { next: 'cancelled', label: 'Stornieren', icon: XCircle, color: 'bg-red-500/15 hover:bg-red-500/25 text-red-200 border-red-400/40' },
+        orderType === 'pickup'
+          ? { next: 'ready', label: 'Abholbereit', icon: ShoppingBag, color: 'bg-cyan-500/20 hover:bg-cyan-500/30 text-cyan-200 border-cyan-400/40' }
+          : { next: 'ready', label: 'Bereit', icon: Package, color: 'bg-cyan-500/20 hover:bg-cyan-500/30 text-cyan-200 border-cyan-400/40' },
+        cancel,
       ];
+    case 'ready':
+      return orderType === 'pickup'
+        ? [
+            { next: 'picked_up', label: 'Abgeholt', icon: ShoppingBag, color: 'bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-200 border-emerald-400/40' },
+            cancel,
+          ]
+        : [
+            { next: 'delivering', label: 'Unterwegs', icon: Truck, color: 'bg-orange-500/20 hover:bg-orange-500/30 text-orange-200 border-orange-400/40' },
+            cancel,
+          ];
     case 'delivering':
       return [
         { next: 'delivered', label: 'Geliefert', icon: CheckCircle2, color: 'bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-200 border-emerald-400/40' },
@@ -58,6 +73,82 @@ function quickActions(current: Status): QuickAction[] {
 
 /** Wartezeit zwischen "Annehmen" → automatisch "In Zubereitung" (ms) */
 const AUTO_TO_PREPARING_MS = 2000;
+
+/** Schnellwahl-Chips fürs Annehmen (Mission Punkt 7) — keine umständliche Datumsmaske. */
+const QUICK_PREP_MINUTES = [15, 20, 30, 45, 60] as const;
+
+function addMinutesIso(minutes: number): string {
+  return new Date(Date.now() + minutes * 60_000).toISOString();
+}
+
+/** Annehmen-Zeile: ersetzt den früheren Ein-Klick-"Annehmen"-Button für 'pending' Orders.
+ *  Setzt in EINEM PATCH sowohl status:'confirmed' als auch expectedReadyAt. */
+function AcceptWithTimeRow({
+  orderId,
+  onAccept,
+  pending,
+}: {
+  orderId: number;
+  onAccept: (expectedReadyAt: string) => void;
+  pending: boolean;
+}) {
+  const [customOpen, setCustomOpen] = useState(false);
+  const [customTime, setCustomTime] = useState('');
+
+  return (
+    <div className="flex flex-wrap items-center gap-1.5 justify-end">
+      <span className="text-[10px] uppercase tracking-wide text-white/40 mr-1">Annehmen in</span>
+      {QUICK_PREP_MINUTES.map(min => (
+        <Button
+          key={min}
+          size="sm"
+          variant="outline"
+          disabled={pending}
+          className="h-8 px-2.5 text-xs border-blue-400/40 bg-blue-500/20 hover:bg-blue-500/30 text-blue-200"
+          onClick={() => onAccept(addMinutesIso(min))}
+        >
+          {min} min
+        </Button>
+      ))}
+      {!customOpen ? (
+        <Button
+          size="sm"
+          variant="outline"
+          disabled={pending}
+          className="h-8 px-2.5 text-xs border-white/15 bg-white/5 hover:bg-white/10"
+          onClick={() => setCustomOpen(true)}
+        >
+          Andere Zeit
+        </Button>
+      ) : (
+        <div className="flex items-center gap-1">
+          <input
+            type="time"
+            value={customTime}
+            onChange={e => setCustomTime(e.target.value)}
+            className="h-8 px-2 text-xs bg-black/40 border border-white/15 rounded text-white"
+            aria-label={`Abholbereit-/Lieferzeit für Bestellung ${orderId}`}
+          />
+          <Button
+            size="sm"
+            disabled={pending || !customTime}
+            className="h-8 px-2.5 text-xs"
+            onClick={() => {
+              const [h, m] = customTime.split(':').map(Number);
+              const d = new Date();
+              d.setHours(h, m, 0, 0);
+              if (d.getTime() < Date.now()) d.setDate(d.getDate() + 1); // über Mitternacht
+              onAccept(d.toISOString());
+              setCustomOpen(false);
+            }}
+          >
+            OK
+          </Button>
+        </div>
+      )}
+    </div>
+  );
+}
 
 export function Orders() {
   const { data: orders, isLoading } = useOrders();
@@ -137,7 +228,22 @@ export function Orders() {
                 <Card className="bg-white/[0.02] border-white/10 p-4">
                   <div className="flex items-start justify-between gap-4 flex-wrap">
                     <div className="flex-1 min-w-[240px]">
-                      <div className="flex items-center gap-3 mb-2">
+                      {/* P0 Order Type Integrity (2026-11-15): Fulfillment-Art auf den
+                          ersten Blick, nicht erst im ausgeklappten Detail (Mission
+                          Punkt 4) — eigene, unübersehbare Badge direkt neben dem
+                          Status, nicht nur implizit über die (bei Pickup leere)
+                          Adresszeile erkennbar. */}
+                      <div className="flex items-center gap-3 mb-2 flex-wrap">
+                        <span
+                          className={`inline-flex items-center gap-1.5 px-2 py-0.5 text-[11px] font-bold uppercase tracking-wide border rounded ${
+                            order.orderType === 'pickup'
+                              ? 'bg-amber-500/15 text-amber-300 border-amber-500/30'
+                              : 'bg-sky-500/15 text-sky-300 border-sky-500/30'
+                          }`}
+                        >
+                          {order.orderType === 'pickup' ? <Store className="w-3 h-3" /> : <Bike className="w-3 h-3" />}
+                          {order.orderType === 'pickup' ? 'Abholung' : 'Lieferung'}
+                        </span>
                         <OrderStatusBadge status={order.status as OrderStatus} />
                         <span className="text-xs text-white/40 font-mono">#{order.orderNumber}</span>
                         <span className="text-xs text-white/40">
@@ -150,12 +256,22 @@ export function Orders() {
                       <div className="text-sm font-medium">
                         {order.customerName} · {order.customerPhone}
                       </div>
-                      <div className="text-xs text-white/50 mt-0.5">
-                        {order.deliveryStreet} {order.deliveryHouseNumber}, {order.deliveryPostalCode} {order.deliveryCity}
-                      </div>
+                      {/* Mission Punkt 4: für Abholung keine (leere) Lieferzeile zeigen —
+                          suggeriert sonst fälschlich einen Fahrer-/Lieferkontext. */}
+                      {order.orderType === 'delivery' && (
+                        <div className="text-xs text-white/50 mt-0.5">
+                          {order.deliveryStreet} {order.deliveryHouseNumber}, {order.deliveryPostalCode} {order.deliveryCity}
+                        </div>
+                      )}
                       {order.deliveryNotes && (
                         <div className="text-xs text-emerald-300/80 mt-1">
                           📝 {order.deliveryNotes}
+                        </div>
+                      )}
+                      {order.expectedReadyAt && !['delivered', 'picked_up', 'cancelled'].includes(order.status) && (
+                        <div className="text-xs text-cyan-300/80 mt-1">
+                          ⏱ {order.orderType === 'pickup' ? 'Abholbereit' : 'Bereit'} ca.{' '}
+                          {new Date(order.expectedReadyAt).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })} Uhr
                         </div>
                       )}
                     </div>
@@ -169,67 +285,78 @@ export function Orders() {
                         </div>
                       </div>
                       <div className="flex flex-wrap items-center gap-1.5 justify-end">
-                        {quickActions(order.status as Status).map(a => {
-                          const Icon = a.icon;
-                          const isThisPending =
-                            updateStatus.isPending &&
-                            updateStatus.variables?.orderId === order.id &&
-                            updateStatus.variables?.status === a.next;
-                          return (
-                            <Button
-                              key={a.next}
-                              size="sm"
-                              variant="outline"
-                              className={`h-8 px-3 text-xs gap-1.5 border ${a.color}`}
-                              onClick={() => {
-                                // Jede manuelle Aktion bricht eine laufende Auto-Transition für diese Order ab.
-                                cancelAutoTimer(order.id);
-                                const isAccept =
-                                  order.status === 'pending' && a.next === 'confirmed';
-                                updateStatus.mutate(
-                                  { orderId: order.id, status: a.next },
-                                  {
-                                    onSuccess: () => {
-                                      toast.success(
-                                        `Bestellung ${order.orderNumber} → ${getOrderStatusMeta(a.next).label}`,
+                        {order.status === 'pending' ? (
+                          // Mission Punkt 7: "Annehmen" braucht eine schnelle Zeitwahl
+                          // (expectedReadyAt) statt eines Ein-Klick-Buttons.
+                          <AcceptWithTimeRow
+                            orderId={order.id}
+                            pending={updateStatus.isPending}
+                            onAccept={expectedReadyAt => {
+                              cancelAutoTimer(order.id);
+                              updateStatus.mutate(
+                                { orderId: order.id, status: 'confirmed', expectedReadyAt },
+                                {
+                                  onSuccess: () => {
+                                    toast.success(`Bestellung ${order.orderNumber} → Angenommen`);
+                                    // Nach 2s automatisch auf "In Zubereitung" (unverändert ggü. vorher).
+                                    const t = setTimeout(() => {
+                                      updateStatus.mutate(
+                                        { orderId: order.id, status: 'preparing' },
+                                        {
+                                          onSuccess: () => toast.info(`Bestellung ${order.orderNumber} → In Zubereitung`),
+                                          onError: err => toast.error(`Auto-Transition fehlgeschlagen: ${(err as Error).message}`),
+                                        },
                                       );
-                                      // Nur "Annehmen": nach 2s automatisch auf "In Zubereitung"
-                                      if (isAccept) {
-                                        const t = setTimeout(() => {
-                                          updateStatus.mutate(
-                                            { orderId: order.id, status: 'preparing' },
-                                            {
-                                              onSuccess: () =>
-                                                toast.info(
-                                                  `Bestellung ${order.orderNumber} → In Zubereitung`,
-                                                ),
-                                              onError: err =>
-                                                toast.error(
-                                                  `Auto-Transition fehlgeschlagen: ${(err as Error).message}`,
-                                                ),
-                                            },
-                                          );
-                                          autoTimers.current.delete(order.id);
-                                        }, AUTO_TO_PREPARING_MS);
-                                        autoTimers.current.set(order.id, t);
-                                      }
-                                    },
-                                    onError: err =>
-                                      toast.error(`Status nicht gespeichert: ${(err as Error).message}`),
+                                      autoTimers.current.delete(order.id);
+                                    }, AUTO_TO_PREPARING_MS);
+                                    autoTimers.current.set(order.id, t);
                                   },
-                                );
-                              }}
-                              disabled={updateStatus.isPending}
-                            >
-                              {isThisPending ? (
-                                <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                              ) : (
-                                <Icon className="w-3.5 h-3.5" />
-                              )}
-                              {a.label}
-                            </Button>
-                          );
-                        })}
+                                  onError: err => toast.error(`Status nicht gespeichert: ${(err as Error).message}`),
+                                },
+                              );
+                            }}
+                          />
+                        ) : (
+                          quickActions(order.status as Status, order.orderType).map(a => {
+                            const Icon = a.icon;
+                            const isThisPending =
+                              updateStatus.isPending &&
+                              updateStatus.variables?.orderId === order.id &&
+                              updateStatus.variables?.status === a.next;
+                            return (
+                              <Button
+                                key={a.next}
+                                size="sm"
+                                variant="outline"
+                                className={`h-8 px-3 text-xs gap-1.5 border ${a.color}`}
+                                onClick={() => {
+                                  // Jede manuelle Aktion bricht eine laufende Auto-Transition für diese Order ab.
+                                  cancelAutoTimer(order.id);
+                                  updateStatus.mutate(
+                                    { orderId: order.id, status: a.next },
+                                    {
+                                      onSuccess: () => {
+                                        toast.success(
+                                          `Bestellung ${order.orderNumber} → ${getOrderStatusMeta(a.next).label}`,
+                                        );
+                                      },
+                                      onError: err =>
+                                        toast.error(`Status nicht gespeichert: ${(err as Error).message}`),
+                                    },
+                                  );
+                                }}
+                                disabled={updateStatus.isPending}
+                              >
+                                {isThisPending ? (
+                                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                ) : (
+                                  <Icon className="w-3.5 h-3.5" />
+                                )}
+                                {a.label}
+                              </Button>
+                            );
+                          })
+                        )}
                         <Button
                           variant="outline"
                           size="sm"
@@ -257,7 +384,12 @@ export function Orders() {
                             <SelectValue>⋯</SelectValue>
                           </SelectTrigger>
                           <SelectContent className="bg-neutral-950 border-white/10">
-                            {ALL_ORDER_STATUSES.map(s => (
+                            {/* Mission Punkt 2: kein manuelles Umschalten auf Status, die für
+                                diese Fulfillment-Art gar nicht existieren (z.B. 'delivering'
+                                auf einer Pickup-Order) — Server lehnt das ohnehin ab
+                                (isStatusValidForOrderType), hier zusätzlich in der UI gar
+                                nicht erst anbietbar. */}
+                            {statusesForOrderType(order.orderType).map(s => (
                               <SelectItem key={s} value={s}>
                                 {getOrderStatusMeta(s).label}
                               </SelectItem>

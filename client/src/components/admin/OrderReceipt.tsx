@@ -108,8 +108,8 @@ export function OrderReceipt({ order, items, qrDataUrl }: OrderReceiptProps) {
           width={180}
           height={180}
         />
-        <div className="receipt-qr-hint">Fahrer scannt für „Unterwegs"</div>
-        <div className="receipt-qr-hint">und Navigation</div>
+        <div className="receipt-qr-hint">Scannen → Fahrt starten</div>
+        <div className="receipt-qr-hint">→ Navigation</div>
       </section>
 
       <footer className="receipt-footer">

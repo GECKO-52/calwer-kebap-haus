@@ -4,8 +4,14 @@ import { Loader2, AlertTriangle } from 'lucide-react';
 
 /**
  * QR-Scan-Landing. Sehr leichtgewichtig:
- *  1. Setzt status='delivering' (sofern aktuell pending|confirmed|preparing)
+ *  1. Löst den Token nur zur Order-ID auf (Existenz-Check, PII-frei)
  *  2. Redirect zu /fahrer/lieferung/:id
+ *
+ * P0 Driver Handoff & Navigation Contract (2026-11-15): der Scan selbst setzt
+ * NICHT mehr automatisch status='delivering' — das war vorher hier (POST
+ * .../delivering direkt nach dem Scan) und konnte durch einen Test-/Kamera-Scan
+ * versehentlich den Status ändern. Die Statusänderung passiert jetzt ausschließlich
+ * über den expliziten "Fahrt starten"-Button in FahrerLieferung.
  *
  * Kein Layout, keine Daten-UI — das macht FahrerLieferung.
  *
@@ -27,12 +33,8 @@ export default function ScanRedirect() {
       const res = await fetch(`/api/orders/scan/${token}`);
       if (cancelled) return;
       if (!res.ok) { setError('Bestellung nicht gefunden'); return; }
-
-      // Auto-Transition zu 'delivering' nur wenn sinnvoll — Server prüft erneut.
-      const transition = await fetch(`/api/orders/scan/${token}/delivering`, { method: 'POST' });
-      if (cancelled) return;
-      const result = await transition.json().catch(() => null);
-      if (!transition.ok || !result?.id) { setError('Bestellung nicht gefunden'); return; }
+      const result = await res.json().catch(() => null);
+      if (!result?.id) { setError('Bestellung nicht gefunden'); return; }
       // Die numerische ID allein ist nach dem Scan unkritisch (Wissen != Zugriff):
       // /fahrer/lieferung/:id liest die Daten weiterhin nur über staffFetch + Fahrer-Token.
       navigate(`/fahrer/lieferung/${result.id}`);

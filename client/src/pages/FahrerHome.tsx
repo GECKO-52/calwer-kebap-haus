@@ -4,13 +4,15 @@ import { useOrders, useRealtimeOrders } from '@/hooks/useOrders';
 import { FahrerShell } from '@/components/fahrer/FahrerShell';
 import { Bike, ChevronRight, MapPin, Loader2, Sparkles, QrCode } from 'lucide-react';
 
-const ACTIVE = new Set(['preparing', 'delivering']);
+const ACTIVE = new Set(['preparing', 'ready', 'delivering']);
 
 function FahrerHomeInner() {
   const { data: orders, isLoading } = useOrders();
   useRealtimeOrders();
 
-  const active = (orders ?? []).filter(o => ACTIVE.has(o.status));
+  // P0 Order Type + Pickup Workflow (2026-11-15): Pickup-Orders haben keinen Fahrer —
+  // vorher tauchte JEDE Order mit passendem status hier auf, unabhängig vom orderType.
+  const active = (orders ?? []).filter(o => o.orderType === 'delivery' && ACTIVE.has(o.status));
   const deliveredToday = (orders ?? []).filter(o => {
     if (o.status !== 'delivered') return false;
     return new Date(o.updatedAt).toDateString() === new Date().toDateString();
@@ -78,10 +80,12 @@ function FahrerHomeInner() {
                             className={`text-[10px] px-1.5 py-0.5 rounded-full border ${
                               o.status === 'delivering'
                                 ? 'bg-orange-500/15 text-orange-300 border-orange-400/40'
+                                : o.status === 'ready'
+                                ? 'bg-cyan-500/15 text-cyan-300 border-cyan-400/40'
                                 : 'bg-purple-500/15 text-purple-300 border-purple-400/40'
                             }`}
                           >
-                            {o.status === 'delivering' ? 'Unterwegs' : 'Bereit'}
+                            {o.status === 'delivering' ? 'Unterwegs' : o.status === 'ready' ? 'Bereit' : 'Vorbereitung'}
                           </span>
                         </div>
                         <div className="font-semibold truncate">{o.customerName}</div>

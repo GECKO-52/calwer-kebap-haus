@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { minUnitPrice, validateOrder, OrderInputSchema, type CatalogProduct } from './order-validation';
 import { DEFAULT_SETTINGS } from './settings';
+import { LOCAL_PRODUCTS } from '../server/menu-data';
+
+type CatalogProductFixture = { id: number; name: string; basePrice: number; variants: { name: string; price: number }[] | null };
 
 const doener: CatalogProduct = {
   id: 1, name: 'Döner', basePrice: 900, isAvailable: true,
@@ -36,6 +39,19 @@ describe('minUnitPrice – Manipulation wird erkannt', () => {
     expect(minUnitPrice(pizza, 'Ø 30cm', ['mit Thunfisch'])).toBe(1100));
   it('zu niedriger Suffix wird auf Katalogpreis angehoben', () =>
     expect(minUnitPrice(pizza, null, ['mit Thunfisch (+0,01€)'])).toBe(900));
+
+  // Slice-1 Phase A Fund: CalzoneConfigDialog.tsx/PideConfigDialog.tsx verlangen für
+  // "mit Knoblauch" 1,00€ (anders als bei Pizza/Menü, wo Knoblauchsauce inklusive ist).
+  // Globales Nachtragen in PAID_EXTRAS_MIN_CENTS wäre falsch (würde 0€-Pizza-Knoblauch
+  // fälschlich verteuern). Richtiger, architekturtreuer Fix: Calzone/Pide bekommen in
+  // menu-data.ts ein produktspezifisches variants-Options-Array (wie Döner es längst
+  // hat), damit productOption.get('mit Knoblauch') statt der globalen Tabelle greift.
+  it('Calzone mit produktspezifischem Options-Katalog erzwingt "mit Knoblauch" (1,00€ laut Dialog) korrekt', () => {
+    const calzoneSuper = (LOCAL_PRODUCTS as CatalogProductFixture[]).find(p => p.name === 'Calzone Super');
+    if (!calzoneSuper) throw new Error('Fixture-Produkt "Calzone Super" nicht in LOCAL_PRODUCTS gefunden');
+    const cat: CatalogProduct = { id: calzoneSuper.id, name: calzoneSuper.name, basePrice: calzoneSuper.basePrice, isAvailable: true, variants: calzoneSuper.variants };
+    expect(minUnitPrice(cat, null, ['mit Knoblauch'])).toBe(calzoneSuper.basePrice + 100);
+  });
 });
 
 const base = {
@@ -81,5 +97,70 @@ describe('validateOrder', () => {
     expect(OrderInputSchema.safeParse({ ...base, items: [{ productId: 1, quantity: 0, priceAtOrder: 900 }] }).success).toBe(false);
     expect(OrderInputSchema.safeParse({ ...base, items: [{ productId: 1, quantity: 1, priceAtOrder: -5 }] }).success).toBe(false);
     expect(OrderInputSchema.safeParse({ ...base, deliveryStreet: '', items: [{ productId: 1, quantity: 1, priceAtOrder: 900 }] }).success).toBe(false);
+  });
+});
+
+// P0 Order Creation Blocker (2026-11-15): Owner reproduzierte im Browser einen
+// deterministischen 400 INVALID_INPUT für JEDE Abholbestellung. Root Cause:
+// client/src/pages/Checkout.tsx schickte seit der orderType-Umstellung auf CartContext
+// (Slice 1 Phase E) kein `orderType`-Feld mehr im Request-Body mit.
+//
+// Update (P0 Order Type Integrity, selbiger Tag): der ursprüngliche Fix (orderType im
+// Payload ergänzen) behob das 400, aber eine zweite Owner-Reproduktion zeigte, dass
+// orderType danach im Admin trotzdem als "Lieferung" ankam — Ursache war, dass
+// OrderInputSchema ein fehlendes orderType per `.default('delivery')` still auf
+// 'delivery' zog, UND dass server/orders-local.ts createOrder() orderType beim
+// Speichern komplett verwarf. Jetzt: kein Default mehr (fehlendes orderType → 400,
+// Issue-Pfad 'orderType', nicht mehr implizit über eine leere Lieferadresse) UND
+// orderType wird korrekt persistiert (siehe server/orders-local.test.ts).
+describe('P0 Order Creation Blocker: Abholbestellung ohne orderType im Payload', () => {
+  const pickupPayloadMissingOrderType = {
+    customerName: 'Erika Musterfrau',
+    customerEmail: '',
+    customerPhone: '+49 7051 123456',
+    // orderType absichtlich WEGGELASSEN — exakt der reproduzierte Bug
+    deliveryStreet: '',
+    deliveryHouseNumber: '',
+    deliveryFloor: '',
+    deliveryPostalCode: '75365',
+    deliveryCity: 'Calw',
+    deliveryNotes: '',
+    paymentMethod: 'cash' as const,
+    items: [{ productId: 1, productName: 'Döner', quantity: 1, priceAtOrder: 900, variant: null, extras: [] }],
+  };
+
+  it('RED (Bug-Zustand): fehlendes orderType wird abgelehnt statt still zu delivery zu werden', () => {
+    const parsed = OrderInputSchema.safeParse(pickupPayloadMissingOrderType);
+    expect(parsed.success).toBe(false);
+    if (!parsed.success) {
+      const paths = parsed.error.issues.map(i => i.path.join('.'));
+      // Kein .default('delivery') mehr → Zod lehnt direkt am fehlenden Feld ab, nicht
+      // erst über eine (bei Abholung bewusst leere) Lieferadresse.
+      expect(paths).toContain('orderType');
+    }
+  });
+
+  it('ein ungültiger orderType-Wert wird ebenfalls abgelehnt (nie heimlich delivery)', () => {
+    const parsed = OrderInputSchema.safeParse({ ...pickupPayloadMissingOrderType, orderType: 'express' });
+    expect(parsed.success).toBe(false);
+  });
+
+  it('GREEN (Fix): orderType: "pickup" im Payload lässt dieselbe Bestellung ohne Lieferadresse durch', () => {
+    const fixedPayload = { ...pickupPayloadMissingOrderType, orderType: 'pickup' as const };
+    const parsed = OrderInputSchema.safeParse(fixedPayload);
+    expect(parsed.success).toBe(true);
+    if (parsed.success) {
+      const r = validateOrder(parsed.data, catalog, DEFAULT_SETTINGS, OPEN);
+      expect(r).toMatchObject({ ok: true, deliveryFee: 0 });
+    }
+  });
+
+  it('Lieferbestellung (orderType: "delivery") bleibt unverändert korrekt — keine Regression', () => {
+    const deliveryPayload = { ...base, items: [{ productId: 1, quantity: 3, priceAtOrder: 900 }] };
+    const parsed = OrderInputSchema.safeParse(deliveryPayload);
+    expect(parsed.success).toBe(true);
+    if (parsed.success) {
+      expect(validateOrder(parsed.data, catalog, DEFAULT_SETTINGS, OPEN)).toMatchObject({ ok: true, deliveryFee: 0 });
+    }
   });
 });

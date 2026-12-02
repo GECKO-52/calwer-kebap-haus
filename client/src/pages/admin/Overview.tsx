@@ -40,8 +40,11 @@ export function Overview() {
   const totalScans = qrs?.reduce((s, q) => s + q.scansTotal, 0) ?? 0;
   const activeQrsCount = qrs?.filter(q => q.active).length ?? 0;
 
+  // P0 Order Type + Pickup Workflow (2026-11-15): 'picked_up' ist für Pickup-Orders
+  // genauso ein Abschluss wie 'delivered' für Delivery-Orders — sonst zählten
+  // abgeholte Bestellungen hier für immer als "offen".
   const openOrdersCount =
-    orders?.filter(o => o.status !== 'delivered' && o.status !== 'cancelled').length ?? 0;
+    orders?.filter(o => o.status !== 'delivered' && o.status !== 'picked_up' && o.status !== 'cancelled').length ?? 0;
   const driversOutCount =
     orders?.filter(o => o.status === 'delivering').length ?? 0;
 

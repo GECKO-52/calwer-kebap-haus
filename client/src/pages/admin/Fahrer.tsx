@@ -99,7 +99,14 @@ export function Fahrer() {
   const [driverPositions, setDriverPositions] = useState<DriverPos[]>([]);
   const [cameraStatus, setCameraStatus] = useState<CameraStatus | null>(null);
 
-  const active = orders?.filter(o => o.status === 'delivering' || o.status === 'confirmed' || o.status === 'preparing') ?? [];
+  // P0 Order Type + Pickup Workflow (2026-11-15): Pickup-Orders haben keinen Fahrer —
+  // vorher landete JEDE Order mit diesem Status hier, unabhängig vom orderType, weil
+  // nur nach status gefiltert wurde. 'ready' zusätzlich aufgenommen, seit "Bereit" ein
+  // eigener Schritt vor "Fahrer übernimmt" ist (siehe shared/orderStatus.ts).
+  const active = orders?.filter(o =>
+    o.orderType === 'delivery' &&
+    (o.status === 'delivering' || o.status === 'confirmed' || o.status === 'preparing' || o.status === 'ready'),
+  ) ?? [];
   const onTheRoad = active.filter(o => o.status === 'delivering');
 
   // GPS-Positionen alle 8 Sekunden pollen
@@ -220,9 +227,11 @@ export function Fahrer() {
                       <Badge className={
                         order.status === 'delivering'
                           ? 'bg-orange-500/15 text-orange-300 border border-orange-500/30'
+                          : order.status === 'ready'
+                          ? 'bg-cyan-500/15 text-cyan-300 border border-cyan-500/30'
                           : 'bg-purple-500/15 text-purple-300 border border-purple-500/30'
                       }>
-                        {order.status === 'delivering' ? 'Unterwegs' : 'In Zubereitung'}
+                        {order.status === 'delivering' ? 'Unterwegs' : order.status === 'ready' ? 'Bereit' : 'In Zubereitung'}
                       </Badge>
                     </div>
                   </div>
@@ -246,7 +255,10 @@ export function Fahrer() {
                       <Navigation className="w-3.5 h-3.5" />
                       Route
                     </Button>
-                    {order.status === 'preparing' && (
+                    {/* "Fahrer übernimmt → UNTERWEGS" (Mission Punkt 6) startet erst ab
+                        'ready' ("Bereit"), nicht mehr direkt aus 'preparing' — die Küche
+                        markiert über Orders.tsx erst "Bereit", bevor ein Fahrer losfährt. */}
+                    {order.status === 'ready' && (
                       <Button
                         size="sm"
                         className="bg-orange-500 hover:bg-orange-600 flex-1 gap-1"

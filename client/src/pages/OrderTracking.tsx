@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useRoute, useLocation } from 'wouter';
 import { motion } from 'framer-motion';
-import { CheckCircle2, Clock, ChefHat, Bike, Star, Phone, ArrowLeft, RefreshCw } from 'lucide-react';
+import { CheckCircle2, Clock, ChefHat, Bike, ShoppingBag, Star, Phone, ArrowLeft, RefreshCw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 
@@ -11,6 +11,9 @@ import { Card } from '@/components/ui/card';
 interface TrackingOrder {
   orderNumber: string;
   status: string;
+  /** P0 Order Type + Pickup Workflow (2026-11-15). */
+  orderType: 'delivery' | 'pickup';
+  expectedReadyAt: string | null;
   total: number;
   paymentMethod: string;
   paymentStatus: string;
@@ -25,25 +28,38 @@ interface TrackingOrder {
   }>;
 }
 
-const STATUS_STEPS = [
+// P0 Order Type + Pickup Workflow — Mission Punkt 8: Pickup-Kunden sehen NIE
+// "Unterwegs"/"Geliefert"/Fahrer-Sprache, Delivery-Kunden bekommen den unveränderten
+// bisherigen Ablauf. Zwei getrennte Journeys, eine Order-Grundlage (orderType steuert
+// nur, welche Steps/Texte gerendert werden).
+const DELIVERY_STEPS = [
   { key: 'pending', label: 'Bestellung eingegangen', icon: Clock, color: 'text-yellow-500' },
   { key: 'preparing', label: 'In Zubereitung', icon: ChefHat, color: 'text-orange-500' },
   { key: 'delivering', label: 'Unterwegs', icon: Bike, color: 'text-blue-500' },
   { key: 'delivered', label: 'Geliefert', icon: CheckCircle2, color: 'text-green-500' },
 ];
-
-const STATUS_INDEX: Record<string, number> = {
-  pending: 0,
-  preparing: 1,
-  delivering: 2,
-  delivered: 3,
-};
-
-const STATUS_MESSAGES: Record<string, string> = {
+const DELIVERY_INDEX: Record<string, number> = { pending: 0, preparing: 1, ready: 1, delivering: 2, delivered: 3 };
+const DELIVERY_MESSAGES: Record<string, string> = {
   pending: 'Deine Bestellung wurde empfangen und wird gleich bearbeitet.',
   preparing: 'Unser Küchen-Team bereitet deine Bestellung frisch zu.',
+  ready: 'Deine Bestellung ist bereit — ein Fahrer übernimmt sie gleich.',
   delivering: 'Dein Fahrer ist unterwegs zu dir!',
   delivered: 'Guten Appetit! 🎉',
+  cancelled: 'Die Bestellung wurde storniert. Bitte ruf uns an: +49 7051 927587',
+};
+
+const PICKUP_STEPS = [
+  { key: 'pending', label: 'Bestellung angenommen', icon: Clock, color: 'text-yellow-500' },
+  { key: 'preparing', label: 'Wird zubereitet', icon: ChefHat, color: 'text-orange-500' },
+  { key: 'ready', label: 'Abholbereit', icon: ShoppingBag, color: 'text-cyan-500' },
+  { key: 'picked_up', label: 'Abgeholt', icon: CheckCircle2, color: 'text-green-500' },
+];
+const PICKUP_INDEX: Record<string, number> = { pending: 0, preparing: 1, ready: 2, picked_up: 3 };
+const PICKUP_MESSAGES: Record<string, string> = {
+  pending: 'Deine Bestellung wurde angenommen.',
+  preparing: 'Unser Küchen-Team bereitet deine Bestellung frisch zu.',
+  ready: 'Deine Bestellung ist abholbereit!',
+  picked_up: 'Danke — guten Appetit! 🎉',
   cancelled: 'Die Bestellung wurde storniert. Bitte ruf uns an: +49 7051 927587',
 };
 
@@ -69,9 +85,9 @@ export default function OrderTracking() {
     return () => { cancelled = true; };
   }, [token, lastRefresh]);
 
-  // Auto-Refresh alle 30 Sekunden bis geliefert
+  // Auto-Refresh alle 30 Sekunden bis abgeschlossen (geliefert ODER abgeholt).
   useEffect(() => {
-    if (order?.status === 'delivered' || order?.status === 'cancelled') return;
+    if (order?.status === 'delivered' || order?.status === 'picked_up' || order?.status === 'cancelled') return;
     const interval = setInterval(() => setLastRefresh(Date.now()), 30_000);
     return () => clearInterval(interval);
   }, [order?.status]);
@@ -101,8 +117,17 @@ export default function OrderTracking() {
     );
   }
 
-  const currentStep = STATUS_INDEX[order.status] ?? 0;
+  const isPickup = order.orderType === 'pickup';
+  const STEPS = isPickup ? PICKUP_STEPS : DELIVERY_STEPS;
+  const INDEX = isPickup ? PICKUP_INDEX : DELIVERY_INDEX;
+  const MESSAGES = isPickup ? PICKUP_MESSAGES : DELIVERY_MESSAGES;
+  const currentStep = INDEX[order.status] ?? 0;
   const isCancelled = order.status === 'cancelled';
+  const isDone = order.status === 'delivered' || order.status === 'picked_up';
+  // Mission Punkt 8: "Keine erfundenen Zeiten" — nur anzeigen, wenn der Server
+  // tatsächlich ein expectedReadyAt gesetzt hat (Küche/Admin beim Annehmen, siehe
+  // Orders.tsx), nie geschätzt/generiert.
+  const showEta = order.expectedReadyAt && !isCancelled && !isDone;
 
   return (
     <div className="min-h-screen bg-background p-4 pb-16">
@@ -131,8 +156,14 @@ export default function OrderTracking() {
         >
           <Card className={`p-4 border-l-4 ${isCancelled ? 'border-red-500 bg-red-500/5' : 'border-primary bg-primary/5'}`}>
             <p className="font-semibold text-sm">
-              {STATUS_MESSAGES[order.status] ?? 'Bestellung wird bearbeitet.'}
+              {MESSAGES[order.status] ?? 'Bestellung wird bearbeitet.'}
             </p>
+            {showEta && (
+              <p className="text-xs text-muted-foreground mt-1">
+                Voraussichtlich {isPickup ? 'abholbereit' : 'geliefert'} um{' '}
+                {new Date(order.expectedReadyAt!).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })} Uhr
+              </p>
+            )}
           </Card>
         </motion.div>
 
@@ -140,11 +171,11 @@ export default function OrderTracking() {
         {!isCancelled && (
           <Card className="p-6 mb-4">
             <div className="space-y-0">
-              {STATUS_STEPS.map((step, idx) => {
+              {STEPS.map((step, idx) => {
                 const Icon = step.icon;
                 const done = idx < currentStep;
                 const active = idx === currentStep;
-                const isLast = idx === STATUS_STEPS.length - 1;
+                const isLast = idx === STEPS.length - 1;
                 return (
                   <div key={step.key} className="flex items-start gap-4">
                     <div className="flex flex-col items-center">
@@ -199,7 +230,11 @@ export default function OrderTracking() {
               <span>{(order.total / 100).toFixed(2)} €</span>
             </div>
             <p className="text-xs text-muted-foreground">
-              Zahlung: {order.paymentMethod === 'cash' ? 'Bar bei Lieferung' : 'PayPal'} ·{' '}
+              {/* P0 Order Type + Pickup Workflow: "Bar bei Lieferung" war fest verdrahtet,
+                  unabhängig vom orderType — für Abholung falsche Sprache. */}
+              Zahlung: {order.paymentMethod === 'cash'
+                ? (isPickup ? 'Bar bei Abholung' : 'Bar bei Lieferung')
+                : 'PayPal'} ·{' '}
               {order.paymentStatus === 'paid' ? '✅ bezahlt' : '⏳ ausstehend'}
             </p>
           </div>
@@ -225,7 +260,7 @@ export default function OrderTracking() {
           </Button>
         </div>
 
-        {order.status === 'delivered' && (
+        {isDone && (
           <motion.div
             initial={{ opacity: 0, scale: 0.9 }}
             animate={{ opacity: 1, scale: 1 }}

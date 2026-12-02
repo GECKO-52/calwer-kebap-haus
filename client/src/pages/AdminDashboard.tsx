@@ -25,14 +25,20 @@ import {
 import { useLocation } from 'wouter';
 import { toast } from 'sonner';
 
-type OrderStatus = 'pending' | 'confirmed' | 'preparing' | 'delivering' | 'delivered' | 'cancelled';
+// Hinweis: Diese Seite ist über keine Route erreichbar (siehe App.tsx) — das
+// tatsächliche Admin-Bestellungen-UI ist client/src/pages/admin/Orders.tsx. Nur das
+// Order-Status-Union hier an shared/orderStatus.ts angeglichen, damit das Projekt
+// weiter kompiliert (P0 Order Type + Pickup Workflow, 2026-11-15).
+type OrderStatus = 'pending' | 'confirmed' | 'preparing' | 'ready' | 'delivering' | 'delivered' | 'picked_up' | 'cancelled';
 
 const statusConfig: Record<OrderStatus, { label: string; color: string; icon: any }> = {
   pending: { label: 'Ausstehend', color: 'bg-yellow-500', icon: Clock },
   confirmed: { label: 'Bestätigt', color: 'bg-blue-500', icon: CheckCircle2 },
   preparing: { label: 'In Vorbereitung', color: 'bg-purple-500', icon: Package },
+  ready: { label: 'Bereit', color: 'bg-cyan-500', icon: Package },
   delivering: { label: 'Unterwegs', color: 'bg-orange-500', icon: TrendingUp },
   delivered: { label: 'Geliefert', color: 'bg-green-500', icon: CheckCircle2 },
+  picked_up: { label: 'Abgeholt', color: 'bg-emerald-500', icon: ShoppingBag },
   cancelled: { label: 'Storniert', color: 'bg-red-500', icon: XCircle },
 };
 

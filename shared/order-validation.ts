@@ -44,7 +44,12 @@ export const OrderInputSchema = z
     customerName: text(100).min(2),
     customerEmail: z.string().trim().email().max(200).optional().or(z.literal('')),
     customerPhone: z.string().trim().regex(/^\+?[0-9 ()/-]{6,25}$/, 'Telefonnummer ungültig'),
-    orderType: z.enum(['delivery', 'pickup']).default('delivery'),
+    // P0 Order Type Integrity (2026-11-15): KEIN .default('delivery') mehr. Ein
+    // fehlendes/ungültiges orderType wurde vorher still zu 'delivery' — genau das
+    // hatte die Abholbestellung des Owners kaputt gemacht (client vergaß das Feld,
+    // Server nahm Lieferung an, verlangte dann eine nie ausgefüllte Lieferadresse).
+    // Jetzt: fehlendes Feld → Zod lehnt mit 400 ab, keine stille Annahme.
+    orderType: z.enum(['delivery', 'pickup']),
     deliveryStreet: text(120),
     deliveryHouseNumber: text(20),
     deliveryFloor: text(60).optional(),
