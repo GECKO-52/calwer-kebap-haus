@@ -1,8 +1,9 @@
-import { useState } from 'react';
+import { useState, type CSSProperties } from 'react';
+import { toast } from 'sonner';
 import { triggerCartFly } from '@/lib/cartFlight';
 import { getProductImage } from '@/lib/productImages';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Plus, Minus, X, Star, Zap, Info } from 'lucide-react';
+import { Plus, Minus, Star, Zap } from 'lucide-react';
 import { Button } from './ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from './ui/dialog';
 import { Checkbox } from './ui/checkbox';
@@ -11,6 +12,7 @@ import { PizzaConfigDialog } from './PizzaConfigDialog';
 import { CalzoneConfigDialog } from './CalzoneConfigDialog';
 import { PideConfigDialog } from './PideConfigDialog';
 import { SalatConfigDialog } from './SalatConfigDialog';
+import { buildCartItemConfig, optionVariants, ConfiguratorValidationError } from '@shared/configurator';
 
 interface Product {
   id: number;
@@ -122,22 +124,20 @@ export function ProductCard({ product, index, onAddToCart }: ProductCardProps) {
   };
 
   const handleAddToCart = () => {
-    // Get current price (variant or base)
-    const currentPrice = product.hasVariants && product.variants?.[selectedVariant]
-      ? product.variants[selectedVariant].price
-      : product.basePrice;
-    
-    // Calculate extras price
-    const extrasPrice = selectedExtras.reduce((sum, extraName) => {
-      const extra = product.variants?.find(v => v.name === extraName);
-      return sum + (extra?.price || 0);
-    }, 0);
-    
-    // Gamification: Award points based on price
-    const earnedPoints = Math.floor((currentPrice + extrasPrice) / 100);
-    setPoints(earnedPoints);
-    setShowPoints(true);
-    
+    // PA-0 Cinematic Verification Fixes — Finding #1 (XP-Bug): getCurrentPrice() ist
+    // bereits die geprüfte, korrekte Preisquelle (inkl. Extras, inkl. hasExtras-Guard
+    // für Zutaten-Produkte wie Döner). Der frühere lokale Preis-Nachbau hier griff bei
+    // solchen Produkten fälschlich auf variants[selectedVariant] zu — bei Zutaten-
+    // Produkten ist variants[0] aber eine Zutat wie "ohne Zwiebeln" (Preis 0), nicht
+    // die Produktgröße. Ergebnis war "+0 XP", obwohl die Karte korrekt "+9 XP" bewarb.
+    // Invariante: niemals positive XP versprechen und dann 0 als Erfolg animieren —
+    // daher kein showPoints bei earnedPoints <= 0.
+    const earnedPoints = Math.floor(getCurrentPrice() / 100);
+    if (earnedPoints > 0) {
+      setPoints(earnedPoints);
+      setShowPoints(true);
+    }
+
     if (isMenu) {
       setShowMenuConfig(true);
     } else {
@@ -248,7 +248,9 @@ export function ProductCard({ product, index, onAddToCart }: ProductCardProps) {
           <h3 className="font-bold mb-1 text-white leading-tight" style={{ fontFamily: '"Bebas Neue", "Arial Black", sans-serif', fontSize: "clamp(1.1rem, 2vw, 1.4rem)", letterSpacing: "0.04em" }}>
             {product.name}
           </h3>
-          <p className="text-xs mb-4 line-clamp-2" style={{ color: "rgba(255,255,255,0.38)", lineHeight: 1.5 }}>
+          {/* PA-0 Owner-Feedback #9: 0.38 auf Schwarz lag bei ~3,1:1 Kontrast, unter
+              WCAG-AA (4,5:1) für diese Textgröße. 0.6 liegt bei ~7,3:1. */}
+          <p className="text-xs mb-4 line-clamp-2" style={{ color: "rgba(255,255,255,0.6)", lineHeight: 1.5 }}>
             {product.description}
           </p>
 
@@ -289,33 +291,31 @@ export function ProductCard({ product, index, onAddToCart }: ProductCardProps) {
           </div>
 
           {product.hasVariants && !hasExtras && (
-            <div className="mt-2 text-[10px] tracking-[0.2em] uppercase" style={{ color: "rgba(200,169,81,0.45)" }}>
+            // PA-0 Owner-Feedback #9: 0.45 auf Schwarz lag bei ~2,6:1, weit unter AA.
+            // 0.8 liegt bei ~5,85:1.
+            <div className="mt-2 text-[10px] tracking-[0.2em] uppercase" style={{ color: "rgba(200,169,81,0.8)" }}>
               ab {(product.basePrice / 100).toFixed(2)} €
             </div>
           )}
         </div>
       </motion.div>
 
-      {/* Product Dialog */}
+      {/* Product Dialog — PA-0 Owner UX Direction #3: Configurator Visual Rebuild.
+          Scoped gold re-theming via CSS-custom-property override auf DialogContent
+          (statt globales --primary zu ändern, das sitebreit auf Admin/Legal/UI-
+          Primitives wirkt) — dieselben Design Tokens (--primary/--ring), nur lokal
+          auf Gold statt Grün umgebogen. Keine zweite Farbwelt, keine zweite
+          Button/Checkbox-Implementierung. */}
       <Dialog open={showDialog} onOpenChange={setShowDialog}>
-        <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto glossy-card border-primary/20">
-          <DialogHeader>
-            <DialogTitle className="text-3xl font-bold text-primary glow-green flex items-center gap-2">
-              {product.name}
-              <Button
-                variant="ghost"
-                size="icon"
-                className="ml-auto"
-                onClick={() => setShowDialog(false)}
-              >
-                <X className="h-6 w-6" />
-              </Button>
-            </DialogTitle>
-          </DialogHeader>
-          
-          <div className="space-y-6">
+        <DialogContent
+          closeLabel="Konfigurator schließen"
+          className="max-w-lg max-h-[90vh] flex flex-col p-0 gap-0 border-[rgba(200,169,81,0.25)] bg-background overflow-hidden"
+          style={{ "--primary": "#C8A951", "--primary-foreground": "#1a1208", "--ring": "#C8A951" } as CSSProperties}
+        >
+          {/* Scrollable content */}
+          <div className="flex-1 overflow-y-auto">
             {product.imageUrl && (
-              <div className="aspect-video overflow-hidden rounded-2xl">
+              <div className="aspect-video overflow-hidden">
                 <img
                   src={getProductImage(product.slug, product.imageUrl)}
                   alt={product.name}
@@ -324,162 +324,173 @@ export function ProductCard({ product, index, onAddToCart }: ProductCardProps) {
                 />
               </div>
             )}
-            
-            <p className="text-muted-foreground text-lg leading-relaxed">
-              {product.description}
-            </p>
-            
-            {/* Größenauswahl (für Pizza) */}
-            {product.hasVariants && !hasExtras && product.variants && (
-              <div className="space-y-3">
-                <h4 className="font-semibold text-lg">Größe wählen:</h4>
-                <div className="grid grid-cols-2 gap-3">
-                  {product.variants.map((variant, idx) => (
-                    <button
-                      key={idx}
-                      onClick={() => setSelectedVariant(idx)}
-                      className={`p-4 rounded-xl border-2 transition-all ${
-                        selectedVariant === idx
-                          ? 'border-primary bg-primary/10 glow-green'
-                          : 'border-border hover:border-primary/50'
-                      }`}
-                    >
-                      <div className="font-bold text-lg">{variant.name}</div>
-                      <div className="text-primary font-black text-xl mt-1">
-                        {(variant.price / 100).toFixed(2)} €
-                      </div>
-                    </button>
-                  ))}
+
+            <div className="p-6 space-y-6">
+              <DialogHeader className="space-y-1">
+                <DialogTitle className="text-2xl font-bold text-primary">
+                  {product.name}
+                </DialogTitle>
+                <p className="text-muted-foreground text-sm leading-relaxed">
+                  {product.description}
+                </p>
+                <p className="text-primary font-black text-xl pt-1">
+                  {(product.basePrice / 100).toFixed(2)} €
+                </p>
+              </DialogHeader>
+
+              {/* Größenauswahl (für Pizza) */}
+              {product.hasVariants && !hasExtras && product.variants && (
+                <div className="space-y-3">
+                  <h4 className="font-semibold text-sm uppercase tracking-wide text-muted-foreground">Größe wählen</h4>
+                  <div className="grid grid-cols-2 gap-3">
+                    {product.variants.map((variant, idx) => (
+                      <button
+                        key={idx}
+                        onClick={() => setSelectedVariant(idx)}
+                        className={`p-4 rounded-xl border-2 transition-all ${
+                          selectedVariant === idx
+                            ? 'border-primary bg-primary/10'
+                            : 'border-border hover:border-primary/50'
+                        }`}
+                      >
+                        <div className="font-bold text-lg">{variant.name}</div>
+                        <div className="text-primary font-black text-xl mt-1">
+                          {(variant.price / 100).toFixed(2)} €
+                        </div>
+                      </button>
+                    ))}
+                  </div>
                 </div>
-              </div>
-            )}
-            
-            {/* Extras-Auswahl (für Döner, Falafel etc.) */}
-            {hasExtras && product.variants && (() => {
-              const removeOptions = product.variants!.filter(v => v.name.startsWith('ohne'));
-              const addOptions = product.variants!.filter(v => v.name.startsWith('mit'));
-              const sauceOptions = product.variants!.filter(v =>
-                !v.name.startsWith('ohne') && !v.name.startsWith('mit')
-              );
-              return (
-                <div className="space-y-5">
-                  {/* Zutaten abwählen */}
-                  {removeOptions.length > 0 && (
-                    <div className="space-y-2">
-                      <h4 className="font-semibold text-lg">Zutaten abwählen:</h4>
+              )}
+
+              {/* Extras-Auswahl (für Döner, Falafel etc.) — PA-0 Owner UX Direction #9:
+                  Zutaten-Mentalmodell bleibt ein reiner Darstellungs-Adapter über dem
+                  unveränderten Removal-Modifier-Contract (product.variants-Einträge wie
+                  "ohne Zwiebeln"). Zutat erscheint default-✓ (vorhanden); Abwählen
+                  entfernt den Haken UND fügt denselben "ohne X"-String wie bisher zu
+                  selectedExtras hinzu — identische Daten an onAddToCart, nur die
+                  Checkbox-Darstellung ist invertiert. */}
+              {hasExtras && product.variants && (() => {
+                const removeOptions = product.variants!.filter(v => v.name.startsWith('ohne'));
+                const addOptions = product.variants!.filter(v => v.name.startsWith('mit'));
+                const sauceOptions = product.variants!.filter(v =>
+                  !v.name.startsWith('ohne') && !v.name.startsWith('mit')
+                );
+                return (
+                  <div className="space-y-5">
+                    {removeOptions.length > 0 && (
                       <div className="space-y-2">
-                        {removeOptions.map((extra, idx) => (
-                          <label key={`remove-${idx}`} className="flex items-center gap-3 p-3 rounded-xl border border-border hover:border-primary/50 cursor-pointer transition-all">
-                            <Checkbox checked={selectedExtras.includes(extra.name)} onCheckedChange={() => toggleExtra(extra.name)} />
-                            <span className="flex-1">{extra.name}</span>
-                          </label>
-                        ))}
+                        <h4 className="font-semibold text-sm uppercase tracking-wide text-muted-foreground">Zutaten</h4>
+                        <div className="space-y-2">
+                          {removeOptions.map((extra, idx) => {
+                            const isPresent = !selectedExtras.includes(extra.name);
+                            return (
+                              <label key={`remove-${idx}`} className="flex items-center gap-3 p-3 rounded-xl border border-border hover:border-primary/50 cursor-pointer transition-all">
+                                <Checkbox checked={isPresent} onCheckedChange={() => toggleExtra(extra.name)} />
+                                <span className="flex-1">{extra.name.replace(/^ohne /, '')}</span>
+                              </label>
+                            );
+                          })}
+                        </div>
                       </div>
-                    </div>
-                  )}
-                  {/* Extras hinzufügen */}
-                  {addOptions.length > 0 && (
-                    <div className="space-y-2">
-                      <h4 className="font-semibold text-lg">Extras hinzufügen:</h4>
+                    )}
+                    {addOptions.length > 0 && (
                       <div className="space-y-2">
-                        {addOptions.map((extra, idx) => (
-                          <label key={`add-${idx}`} className="flex items-center gap-3 p-3 rounded-xl border border-border hover:border-primary/50 cursor-pointer transition-all">
-                            <Checkbox checked={selectedExtras.includes(extra.name)} onCheckedChange={() => toggleExtra(extra.name)} />
-                            <span className="flex-1">{extra.name}</span>
-                            {extra.price > 0 && (
-                              <span className="text-primary font-bold">+{(extra.price / 100).toFixed(2)} €</span>
-                            )}
-                          </label>
-                        ))}
+                        <h4 className="font-semibold text-sm uppercase tracking-wide text-muted-foreground">Extras</h4>
+                        <div className="space-y-2">
+                          {addOptions.map((extra, idx) => (
+                            <label key={`add-${idx}`} className="flex items-center gap-3 p-3 rounded-xl border border-border hover:border-primary/50 cursor-pointer transition-all">
+                              <Checkbox checked={selectedExtras.includes(extra.name)} onCheckedChange={() => toggleExtra(extra.name)} />
+                              <span className="flex-1">{extra.name}</span>
+                              {extra.price > 0 && (
+                                <span className="text-primary font-bold">+{(extra.price / 100).toFixed(2)} €</span>
+                              )}
+                            </label>
+                          ))}
+                        </div>
                       </div>
-                    </div>
-                  )}
-                  {/* Saucen */}
-                  {sauceOptions.length > 0 && (
-                    <div className="space-y-2">
-                      <h4 className="font-semibold text-lg">Sauce wählen:</h4>
+                    )}
+                    {sauceOptions.length > 0 && (
                       <div className="space-y-2">
-                        {sauceOptions.map((extra, idx) => (
-                          <label key={`sauce-${idx}`} className="flex items-center gap-3 p-3 rounded-xl border border-border hover:border-primary/50 cursor-pointer transition-all">
-                            <Checkbox checked={selectedExtras.includes(extra.name)} onCheckedChange={() => toggleExtra(extra.name)} />
-                            <span className="flex-1">{extra.name}</span>
-                            {extra.price > 0 && (
-                              <span className="text-primary font-bold">+{(extra.price / 100).toFixed(2)} €</span>
-                            )}
-                          </label>
-                        ))}
+                        <h4 className="font-semibold text-sm uppercase tracking-wide text-muted-foreground">Sauce</h4>
+                        <div className="space-y-2">
+                          {sauceOptions.map((extra, idx) => (
+                            <label key={`sauce-${idx}`} className="flex items-center gap-3 p-3 rounded-xl border border-border hover:border-primary/50 cursor-pointer transition-all">
+                              <Checkbox checked={selectedExtras.includes(extra.name)} onCheckedChange={() => toggleExtra(extra.name)} />
+                              <span className="flex-1">{extra.name}</span>
+                              {extra.price > 0 && (
+                                <span className="text-primary font-bold">+{(extra.price / 100).toFixed(2)} €</span>
+                              )}
+                            </label>
+                          ))}
+                        </div>
                       </div>
-                    </div>
-                  )}
-                </div>
-              );
-            })()}
-            
-            {/* Menge */}
-            <div className="flex items-center justify-between p-4 rounded-xl bg-muted/50">
-              <span className="font-semibold text-lg">Menge:</span>
-              <div className="flex items-center gap-4">
-                <Button
-                  variant="outline"
-                  size="icon"
-                  onClick={() => setQuantity(Math.max(1, quantity - 1))}
-                  disabled={quantity <= 1}
-                >
-                  <Minus className="h-4 w-4" />
-                </Button>
-                <span className="text-2xl font-bold w-12 text-center">{quantity}</span>
-                <Button
-                  variant="outline"
-                  size="icon"
-                  onClick={() => setQuantity(quantity + 1)}
-                >
-                  <Plus className="h-4 w-4" />
-                </Button>
-              </div>
+                    )}
+                  </div>
+                );
+              })()}
             </div>
-            
-            {/* Gesamtpreis & Add Button */}
-            <div className="flex items-center justify-between pt-4 border-t">
-              <div>
-                <div className="text-sm text-muted-foreground">Gesamtpreis</div>
-                <div className="text-4xl font-black text-primary glow-green">
-                  {((getCurrentPrice() * quantity) / 100).toFixed(2)} €
-                </div>
-              </div>
-              <Button
-                size="lg"
-                className="glossy-button bg-primary hover:bg-primary/90 text-primary-foreground glow-green text-lg px-8"
-                onClick={(e) => {
-                  triggerCartFly(e.clientX, e.clientY, getProductImage(product.slug, product.imageUrl));
-                  handleAddToCart();
-                }}
-              >
-                <Plus className="mr-2 h-5 w-5" />
-                In den Warenkorb
-              </Button>
-            </div>
-            
-            {/* Points Animation */}
+
+            {/* Points Badge — PA-0 Cinematic Verification Fixes — Finding #2: stand
+                vorher als fixed inset-0 Vollbild-Overlay mit backdrop-blur und
+                konkurrierte so mit dem noch offenen Dialog und dem Warenkorb-Toast
+                um Aufmerksamkeit. Jetzt eine kleine, nicht-blockierende Ecken-Badge
+                (gleiche AnimatePresence/motion-Primitive, keine neue Animation) —
+                der Warenkorb-Toast aus Menu.tsx bleibt die eindeutige primäre
+                Bestätigung, XP erscheint nur sekundär. */}
             <AnimatePresence>
               {showPoints && (
                 <motion.div
-                  initial={{ opacity: 0, scale: 0.5, y: 20 }}
+                  initial={{ opacity: 0, scale: 0.9, y: 10 }}
                   animate={{ opacity: 1, scale: 1, y: 0 }}
-                  exit={{ opacity: 0, scale: 0.5, y: -20 }}
-                  className="fixed inset-0 flex items-center justify-center pointer-events-none z-50"
+                  exit={{ opacity: 0, scale: 0.9, y: 10 }}
+                  className="fixed bottom-24 right-4 sm:right-6 pointer-events-none z-40"
                 >
-                  <div className="bg-accent/95 backdrop-blur-sm text-accent-foreground px-8 py-6 rounded-3xl glow-orange shadow-2xl">
-                    <div className="flex items-center gap-3">
-                      <Zap className="w-12 h-12 fill-current" />
-                      <div>
-                        <div className="text-sm font-medium">Punkte verdient!</div>
-                        <div className="text-4xl font-black">+{points}</div>
-                      </div>
-                    </div>
+                  <div className="flex items-center gap-2 bg-accent/95 text-accent-foreground px-4 py-2 rounded-full shadow-xl">
+                    <Zap className="w-4 h-4 fill-current" />
+                    <span className="text-sm font-bold">+{points} XP</span>
                   </div>
                 </motion.div>
               )}
             </AnimatePresence>
+          </div>
+
+          {/* PA-0 Owner UX Direction #11: sticky Bottom-Action — Menge + Gesamtpreis +
+              Warenkorb-Button bleiben auf Mobile ohne Scrollsuche erreichbar. */}
+          <div
+            className="flex-shrink-0 border-t border-[rgba(200,169,81,0.2)] bg-background/95 backdrop-blur-sm px-6 pt-4 flex items-center justify-between gap-4"
+            style={{ paddingBottom: "max(16px, env(safe-area-inset-bottom))" }}
+          >
+            <div className="flex items-center gap-3">
+              <Button
+                variant="outline"
+                size="icon"
+                onClick={() => setQuantity(Math.max(1, quantity - 1))}
+                disabled={quantity <= 1}
+                aria-label="Menge verringern"
+              >
+                <Minus className="h-4 w-4" />
+              </Button>
+              <span className="text-lg font-bold w-8 text-center">{quantity}</span>
+              <Button
+                variant="outline"
+                size="icon"
+                onClick={() => setQuantity(quantity + 1)}
+                aria-label="Menge erhöhen"
+              >
+                <Plus className="h-4 w-4" />
+              </Button>
+            </div>
+            <Button
+              size="lg"
+              className="flex-1 bg-primary hover:bg-primary/90 text-primary-foreground text-base px-6"
+              onClick={(e) => {
+                triggerCartFly(e.clientX, e.clientY, getProductImage(product.slug, product.imageUrl));
+                handleAddToCart();
+              }}
+            >
+              {((getCurrentPrice() * quantity) / 100).toFixed(2)} € · In den Warenkorb
+            </Button>
           </div>
         </DialogContent>
       </Dialog>
@@ -532,80 +543,48 @@ export function ProductCard({ product, index, onAddToCart }: ProductCardProps) {
         />
       )}
 
-      {/* Calzone Configuration Dialog */}
+      {/* Calzone Configuration Dialog — Slice 1 Phase C: Preis/Formatierung kommen
+          jetzt aus der shared Configurator Engine statt aus einer lokalen Regex, die
+          den Preis wieder aus dem Anzeigetext herauslesen musste. */}
       <CalzoneConfigDialog
         open={showCalzoneConfig}
         onOpenChange={setShowCalzoneConfig}
         calzoneName={product.name}
+        basePrice={product.basePrice}
+        extras={optionVariants(product)}
         onComplete={(config) => {
-          // Extract price from extras
-          const extractPrice = (extraText: string): number => {
-            const match = extraText.match(/\+(\d+),(\d+)/);
-            if (match) {
-              return parseInt(match[1]) * 100 + parseInt(match[2]);
+          try {
+            const cfg = buildCartItemConfig(product, { variant: null, extras: config.extras, quantity: 1 });
+            onAddToCart({ ...product, basePrice: cfg.unitPrice }, 1, cfg.extras, 0);
+          } catch (err) {
+            if (err instanceof ConfiguratorValidationError) {
+              toast.error('Eines der gewählten Extras ist nicht mehr verfügbar. Bitte erneut auswählen.');
+            } else {
+              throw err;
             }
-            return 0;
-          };
-          
-          // Calculate extras price
-          const extrasPrice = config.extras.reduce((sum, extra) => {
-            return sum + extractPrice(extra);
-          }, 0);
-          
-          // Total price = base price + extras price
-          const totalPrice = product.basePrice + extrasPrice;
-          
-          // Format extras for display
-          const extrasDisplay = config.extras.length > 0 
-            ? config.extras
-            : [];
-          
-          // Create modified product with correct price
-          const productWithPrice = {
-            ...product,
-            basePrice: totalPrice
-          };
-          
-          onAddToCart(productWithPrice, 1, extrasDisplay, 0);
+          }
           setShowCalzoneConfig(false);
         }}
       />
 
-      {/* Pide Configuration Dialog */}
+      {/* Pide Configuration Dialog — Slice 1 Phase C, gleiche Engine wie Calzone. */}
       <PideConfigDialog
         open={showPideConfig}
         onOpenChange={setShowPideConfig}
         pideName={product.name}
+        basePrice={product.basePrice}
+        extras={optionVariants(product)}
         onComplete={(config) => {
-          // Extract price from extras
-          const extractPrice = (extraText: string): number => {
-            const match = extraText.match(/\+(\d+),(\d+)/);
-            if (match) {
-              return parseInt(match[1]) * 100 + parseInt(match[2]);
+          try {
+            const cfg = buildCartItemConfig(product, { variant: null, extras: config.extras, quantity: 1 });
+            onAddToCart({ ...product, basePrice: cfg.unitPrice }, 1, cfg.extras, 0);
+          } catch (err) {
+            if (err instanceof ConfiguratorValidationError) {
+              toast.error('Eines der gewählten Extras ist nicht mehr verfügbar. Bitte erneut auswählen.');
+            } else {
+              throw err;
             }
-            return 0;
-          };
-          
-          // Calculate extras price
-          const extrasPrice = config.extras.reduce((sum, extra) => {
-            return sum + extractPrice(extra);
-          }, 0);
-          
-          // Total price = base price + extras price
-          const totalPrice = product.basePrice + extrasPrice;
-          
-          // Format extras for display
-          const extrasDisplay = config.extras.length > 0 
-            ? config.extras
-            : [];
-          
-          // Create modified product with correct price
-          const productWithPrice = {
-            ...product,
-            basePrice: totalPrice
-          };
-          
-          onAddToCart(productWithPrice, 1, extrasDisplay, 0);
+          }
           setShowPideConfig(false);
         }}
       />

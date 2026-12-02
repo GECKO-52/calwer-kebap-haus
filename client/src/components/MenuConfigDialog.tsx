@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type CSSProperties } from "react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -277,9 +277,13 @@ export function MenuConfigDialog({ open, onClose, onComplete, menuName }: MenuCo
 
   return (
     <Dialog open={open} onOpenChange={onClose}>
-      <DialogContent className="max-w-2xl max-h-[80vh] overflow-y-auto">
+      <DialogContent
+        closeLabel="Konfigurator schließen"
+        className="max-w-2xl max-h-[80vh] overflow-y-auto border-[rgba(200,169,81,0.25)]"
+        style={{ "--primary": "#C8A951", "--primary-foreground": "#1a1208", "--ring": "#C8A951" } as CSSProperties}
+      >
         <DialogHeader>
-          <DialogTitle className="text-2xl font-bold text-green-600">
+          <DialogTitle className="text-2xl font-bold text-primary">
             {menuName} konfigurieren - Schritt {step}/{totalSteps}
           </DialogTitle>
         </DialogHeader>
@@ -637,7 +641,7 @@ export function MenuConfigDialog({ open, onClose, onComplete, menuName }: MenuCo
             <Button
               onClick={handleNext}
               disabled={!canProceed()}
-              className="bg-green-600 hover:bg-green-700"
+              className="bg-primary hover:bg-primary/90 text-primary-foreground"
             >
               Weiter
               <ChevronRight className="ml-2 h-4 w-4" />
@@ -646,7 +650,7 @@ export function MenuConfigDialog({ open, onClose, onComplete, menuName }: MenuCo
             <Button
               onClick={handleComplete}
               disabled={!canProceed()}
-              className="bg-green-600 hover:bg-green-700"
+              className="bg-primary hover:bg-primary/90 text-primary-foreground"
             >
               In Warenkorb legen
             </Button>

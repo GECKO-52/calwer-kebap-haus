@@ -12,6 +12,36 @@ const DÖNER_EXTRAS = [
   { name: 'mit Käse', price: 50 },
 ];
 
+// Einzige Quelle für Calzone-/Pide-Extras (Slice 1, Phase A/C): vorher waren dieselben
+// 20 Einträge unabhängig in CalzoneConfigDialog.tsx UND PideConfigDialog.tsx hardcodiert
+// UND dem Server (shared/order-validation.ts) komplett unbekannt, da diese Produkte hier
+// `variants: null` hatten. "mit Knoblauch" (1,00€ bei Calzone/Pide, aber 0€ bei Pizza)
+// konnte dadurch serverseitig nicht erzwungen werden, ohne Pizza fälschlich zu verteuern
+// (siehe shared/order-validation.test.ts). Jetzt greift der bereits vorgesehene
+// Per-Produkt-Override (`productOption` in minUnitPrice) statt der globalen Tabelle.
+const CALZONE_PIDE_EXTRAS = [
+  { name: 'mit Knoblauch', price: 100 },
+  { name: 'mit Oliven', price: 100 },
+  { name: 'mit Thunfisch', price: 100 },
+  { name: 'mit Sardellen', price: 100 },
+  { name: 'mit Kapern', price: 100 },
+  { name: 'mit Champignons', price: 100 },
+  { name: 'mit Artischocken', price: 100 },
+  { name: 'mit Paprika', price: 100 },
+  { name: 'mit Zwiebeln', price: 100 },
+  { name: 'mit Peperoni', price: 100 },
+  { name: 'mit Mais', price: 100 },
+  { name: 'mit Ananas', price: 100 },
+  { name: 'mit Spinat', price: 100 },
+  { name: 'mit Broccoli', price: 100 },
+  { name: 'mit Rucola', price: 100 },
+  { name: 'mit Gorgonzola', price: 100 },
+  { name: 'mit Mozzarella', price: 100 },
+  { name: 'mit Schafskäse', price: 100 },
+  { name: 'mit Ei', price: 50 },
+  { name: 'mit Sauce Hollandaise', price: 100 },
+];
+
 export const LOCAL_CATEGORIES = [
   { id: 1, name: 'Menüs', slug: 'menues', sortOrder: 1, isActive: true, description: null, imageUrl: null, createdAt: '', updatedAt: '' },
   { id: 2, name: 'Best of Month', slug: 'best-of-month', sortOrder: 2, isActive: true, description: null, imageUrl: null, createdAt: '', updatedAt: '' },
@@ -83,16 +113,16 @@ export const LOCAL_PRODUCTS = [
   p(4,'Falafel-Teller','falafel-teller','Mit Pommes und Salat',950,'/images/falafel-teller.jpg',3,false,null,false),
 
   // Teiggerichte
-  p(5,'Pide mit Käse','pide-mit-kaese','Türkisches Fladenbrot mit Käse',900,'/images/pide-kaese.jpg',1,false,null,false),
-  p(5,'Pide mit Spinat & Käse','pide-mit-spinat-und-kaese','Türkisches Fladenbrot mit Spinat und Käse',1100,'/images/pide-spinat.jpg',2,false,null,false),
-  p(5,'Pide mit Hackfleisch','pide-mit-hackfleisch','Türkisches Fladenbrot mit Hackfleisch',1100,'/images/pide-hackfleisch.jpg',3,false,null,false),
-  p(5,'Pide mit Dönerfleisch','pide-mit-doenerfleisch','Türkisches Fladenbrot mit Dönerfleisch',1100,'/images/pide-doener.jpg',4,false,null,false),
+  p(5,'Pide mit Käse','pide-mit-kaese','Türkisches Fladenbrot mit Käse',900,'/images/pide-kaese.jpg',1,true,CALZONE_PIDE_EXTRAS,false),
+  p(5,'Pide mit Spinat & Käse','pide-mit-spinat-und-kaese','Türkisches Fladenbrot mit Spinat und Käse',1100,'/images/pide-spinat.jpg',2,true,CALZONE_PIDE_EXTRAS,false),
+  p(5,'Pide mit Hackfleisch','pide-mit-hackfleisch','Türkisches Fladenbrot mit Hackfleisch',1100,'/images/pide-hackfleisch.jpg',3,true,CALZONE_PIDE_EXTRAS,false),
+  p(5,'Pide mit Dönerfleisch','pide-mit-doenerfleisch','Türkisches Fladenbrot mit Dönerfleisch',1100,'/images/pide-doener.jpg',4,true,CALZONE_PIDE_EXTRAS,false),
 
   // Calzone
-  p(7,'Calzone Super','calzone-super','Truthahnsalami, Putenschinken, Champignons, Thunfisch',1150,'/images/calzone.jpg',1,false,null,false),
-  p(7,'Vegetarische Calzone','vegetarische-calzone','Artischocken, Champignons, Paprika',1050,'/images/calzone.jpg',2,false,null,false),
-  p(7,'Calzone Italia Mozzarella','calzone-italia-mozzarella','Truthahnsalami, Putenschinken, Mozzarella',1000,'/images/calzone.jpg',3,false,null,false),
-  p(7,'Calzone Calwer','calzone-calwer','Truthahnsalami, Putenschinken, Artischocken',1150,'/images/calzone.jpg',4,false,null,false),
+  p(7,'Calzone Super','calzone-super','Truthahnsalami, Putenschinken, Champignons, Thunfisch',1150,'/images/calzone.jpg',1,true,CALZONE_PIDE_EXTRAS,false),
+  p(7,'Vegetarische Calzone','vegetarische-calzone','Artischocken, Champignons, Paprika',1050,'/images/calzone.jpg',2,true,CALZONE_PIDE_EXTRAS,false),
+  p(7,'Calzone Italia Mozzarella','calzone-italia-mozzarella','Truthahnsalami, Putenschinken, Mozzarella',1000,'/images/calzone.jpg',3,true,CALZONE_PIDE_EXTRAS,false),
+  p(7,'Calzone Calwer','calzone-calwer','Truthahnsalami, Putenschinken, Artischocken',1150,'/images/calzone.jpg',4,true,CALZONE_PIDE_EXTRAS,false),
 
   // Pommes
   p(8,'Pommes frites','pommes-frites','Knusprig mit Ketchup und Mayonnaise',400,'/images/pommes.jpg',1,true,[{name:'Klein',price:400},{name:'Groß',price:600}],false),

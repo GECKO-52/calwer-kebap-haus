@@ -3,8 +3,12 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
-import { useState } from "react";
+import { useState, type CSSProperties } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
+
+// PA-0 Owner UX Direction #6/#7: Configurator re-themed auf Gold statt globales
+// --primary (Grün) — scoped CSS-Variable-Override statt zweiter Farbwelt.
+const GOLD_VARS = { "--primary": "#C8A951", "--primary-foreground": "#1a1208", "--ring": "#C8A951" } as CSSProperties;
 
 interface PizzaSize {
   name: string;
@@ -101,11 +105,22 @@ export function PizzaConfigDialog({ open, onOpenChange, pizzaName, sizes, onComp
 
   const canProceed = step === 1 ? selectedSize !== "" : true;
 
+  // PA-0 Owner UX Direction #8: Preis aktualisiert sich sofort als Display-Feedback.
+  const extrasTotal = selectedExtras.reduce((sum, name) => {
+    const extra = PIZZA_EXTRAS.find(e => e.name === name);
+    return sum + (extra?.price ?? 0);
+  }, 0);
+  const totalPrice = selectedSizePrice + extrasTotal;
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
+      <DialogContent
+        closeLabel="Konfigurator schließen"
+        className="max-w-2xl max-h-[90vh] overflow-y-auto border-[rgba(200,169,81,0.25)]"
+        style={GOLD_VARS}
+      >
         <DialogHeader>
-          <DialogTitle className="text-2xl font-bold">
+          <DialogTitle className="text-2xl font-bold text-primary">
             {pizzaName}
           </DialogTitle>
           <p className="text-sm text-muted-foreground">
@@ -208,9 +223,9 @@ export function PizzaConfigDialog({ open, onOpenChange, pizzaName, sizes, onComp
           ) : (
             <Button
               onClick={handleComplete}
-              className="ml-auto bg-primary hover:bg-primary/90"
+              className="ml-auto bg-primary hover:bg-primary/90 text-primary-foreground"
             >
-              In den Warenkorb legen
+              {(totalPrice / 100).toFixed(2)} € · In den Warenkorb legen
             </Button>
           )}
         </div>

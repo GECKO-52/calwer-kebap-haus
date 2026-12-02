@@ -1,27 +1,21 @@
 import { useCart } from '@/contexts/CartContext';
+import { useProducts } from '@/hooks/useMenu';
 import { X, Plus, Minus, ShoppingBag, Trash2, RotateCcw, ArrowRight } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Link } from 'wouter';
 import { useState, useEffect } from 'react';
 import { toast } from 'sonner';
 import { BUSINESS } from '@shared/business';
+import { resolveReorderItem, type HistoricCartItem } from '@shared/configurator';
 import { MagneticButton } from '@/components/MagneticButton';
 
 const GOLD = "#C8A951";
 const GOLD_DIM = "rgba(200,169,81,0.15)";
 
-interface LastOrderItem {
-  id: number;
-  name: string;
-  price: number;
-  imageUrl: string | null;
-  variant?: string;
-  extras?: string[];
-}
-
 export default function CartSidebar() {
   const { items, addItem, removeItem, updateQuantity, getTotalPrice, isOpen, setIsOpen } = useCart();
-  const [lastOrder, setLastOrder] = useState<LastOrderItem[] | null>(null);
+  const [lastOrder, setLastOrder] = useState<HistoricCartItem[] | null>(null);
+  const { data: products } = useProducts();
 
   useEffect(() => {
     try {
@@ -32,10 +26,45 @@ export default function CartSidebar() {
     }
   }, [isOpen]);
 
+  // Phase F (Slice 1): "Nochmal bestellen" ist nur eine Referenz auf die historische
+  // Bestellung — Variante/Extras werden gegen den AKTUELLEN Katalog validiert und der
+  // Preis wird neu bestimmt. Kein blindes Wiederverwenden des historischen Preises,
+  // keine stille Übernahme entfernter Produkte/Varianten/Extras.
   const handleReorder = () => {
     if (!lastOrder) return;
-    lastOrder.forEach(item => addItem(item));
-    toast.success('Letzte Bestellung wurde in den Warenkorb gelegt!');
+    if (!products) {
+      toast.error('Speisekarte wird noch geladen — bitte kurz warten und erneut versuchen.');
+      return;
+    }
+
+    let added = 0;
+    let skipped = 0;
+    let priceChanged = false;
+
+    for (const historic of lastOrder) {
+      const current = products.find(p => p.id === historic.id);
+      const resolution = resolveReorderItem(historic, current);
+      if (!resolution.ok || !resolution.item) {
+        skipped++;
+        continue;
+      }
+      addItem(resolution.item);
+      added++;
+      if (resolution.priceChanged) priceChanged = true;
+    }
+
+    if (added === 0) {
+      toast.error('Die letzte Bestellung ist nicht mehr verfügbar.');
+      return;
+    }
+    if (skipped > 0) {
+      toast.error(`${skipped} Artikel aus der letzten Bestellung ${skipped === 1 ? 'ist' : 'sind'} nicht mehr verfügbar und wurde${skipped === 1 ? '' : 'n'} übersprungen.`);
+    }
+    if (priceChanged) {
+      toast('Einige Preise haben sich seit der letzten Bestellung geändert — bitte Warenkorb prüfen.');
+    } else {
+      toast.success('Letzte Bestellung wurde in den Warenkorb gelegt!');
+    }
   };
 
   const subtotal = getTotalPrice();

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type CSSProperties } from 'react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from './ui/dialog';
 import { Button } from './ui/button';
 import { RadioGroup, RadioGroupItem } from './ui/radio-group';
@@ -44,15 +44,19 @@ export function SalatConfigDialog({ open, onOpenChange, salatName, onComplete }:
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-3xl max-h-[85vh] overflow-y-auto glossy-card border-primary/20">
-        <DialogHeader>
-          <DialogTitle className="text-3xl font-bold text-primary glow-green flex items-center gap-2">
-            <Salad className="w-8 h-8" />
-            {salatName} konfigurieren
-          </DialogTitle>
-        </DialogHeader>
+      <DialogContent
+        closeLabel="Konfigurator schließen"
+        className="max-w-lg max-h-[90vh] flex flex-col p-0 gap-0 border-[rgba(200,169,81,0.25)] bg-background overflow-hidden"
+        style={{ "--primary": "#C8A951", "--primary-foreground": "#1a1208", "--ring": "#C8A951" } as CSSProperties}
+      >
+        <div className="flex-1 overflow-y-auto p-6 space-y-6">
+          <DialogHeader>
+            <DialogTitle className="text-2xl font-bold text-primary flex items-center gap-2">
+              <Salad className="w-6 h-6" />
+              {salatName}
+            </DialogTitle>
+          </DialogHeader>
 
-        <div className="space-y-6 py-6">
           {/* Info Box */}
           <div className="bg-accent/10 rounded-lg p-4 border border-primary/20">
             <p className="text-sm text-muted-foreground">
@@ -61,21 +65,21 @@ export function SalatConfigDialog({ open, onOpenChange, salatName, onComplete }:
           </div>
 
           {/* Dressing Selection - PFLICHTFELD */}
-          <div className="space-y-4 bg-primary/5 rounded-lg p-6 border-2 border-primary/30">
+          <div className="space-y-3">
             <div className="flex items-center gap-2">
-              <h3 className="text-xl font-bold">Ihr Dressing wählen</h3>
-              <span className="text-red-500 text-sm font-semibold">(Pflichtfeld)</span>
+              <h3 className="font-semibold text-sm uppercase tracking-wide text-muted-foreground">Dressing wählen</h3>
+              <span className="text-red-400 text-xs font-semibold">(Pflichtfeld)</span>
             </div>
-            
+
             <RadioGroup value={selectedDressing} onValueChange={setSelectedDressing}>
-              <div className="grid gap-3">
+              <div className="grid gap-2">
                 {DRESSINGS.map((dressing) => (
                   <div
                     key={dressing.id}
-                    className={`flex items-center space-x-3 border rounded-lg p-4 cursor-pointer transition-all ${
+                    className={`flex items-center space-x-3 border rounded-xl p-3 cursor-pointer transition-all ${
                       selectedDressing === dressing.id
-                        ? 'border-primary bg-primary/10 shadow-lg'
-                        : 'border-border hover:border-primary/50 hover:bg-accent/5'
+                        ? 'border-primary bg-primary/10'
+                        : 'border-border hover:border-primary/50'
                     }`}
                     onClick={() => setSelectedDressing(dressing.id)}
                   >
@@ -93,26 +97,24 @@ export function SalatConfigDialog({ open, onOpenChange, salatName, onComplete }:
             </RadioGroup>
 
             {!selectedDressing && (
-              <p className="text-sm text-red-500 font-medium">
-                ⚠️ Bitte wählen Sie ein Dressing aus
+              <p className="text-sm text-red-400 font-medium">
+                Bitte wähle ein Dressing aus
               </p>
             )}
           </div>
         </div>
 
-        {/* Action Buttons */}
-        <div className="flex gap-3 pt-4 border-t">
-          <Button
-            variant="outline"
-            onClick={handleCancel}
-            className="flex-1"
-          >
+        <div
+          className="flex-shrink-0 border-t border-[rgba(200,169,81,0.2)] bg-background/95 backdrop-blur-sm px-6 pt-4 flex gap-3"
+          style={{ paddingBottom: "max(16px, env(safe-area-inset-bottom))" }}
+        >
+          <Button variant="outline" onClick={handleCancel} className="flex-1">
             Abbrechen
           </Button>
           <Button
             onClick={handleComplete}
             disabled={!selectedDressing}
-            className="flex-1 glossy-button bg-primary hover:bg-primary/90 text-primary-foreground glow-green"
+            className="flex-1 bg-primary hover:bg-primary/90 text-primary-foreground"
           >
             <ShoppingCart className="mr-2 h-4 w-4" />
             In den Warenkorb
