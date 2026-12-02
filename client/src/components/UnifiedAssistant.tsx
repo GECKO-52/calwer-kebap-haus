@@ -11,6 +11,7 @@ import { useSendMessage } from '@/hooks/useChat';
 import { Streamdown } from 'streamdown';
 import { useCart } from '@/contexts/CartContext';
 import { supabase, isSupabaseConfigured } from '@/lib/supabase';
+import { onUstaOpen } from '@/lib/ustaOpen';
 import { toast } from 'sonner';
 
 const AGENT_ID = import.meta.env.VITE_ELEVENLABS_AGENT_ID;
@@ -32,11 +33,15 @@ interface MenuProduct {
   slug: string;
 }
 
+// PA-0 Owner UX Direction #3: Usta als digitaler Kellner — die drei vom Owner
+// vorgegebenen Einstiege in den Bestell-Dialog. "Überspringen" wird separat,
+// optisch dezenter gerendert (siehe showQuickReplies-Block) und schickt keine
+// Nachricht, sondern blendet den Einstieg nur aus — der Kunde wird nie zur
+// KI-Interaktion gezwungen.
 const QUICK_REPLIES = [
-  'Was ist euer Bestseller?',
-  'Welche Pizzen habt ihr?',
-  'Döner Preise?',
-  'Öffnungszeiten?',
+  'Ich weiß schon, was ich möchte',
+  'Empfiehl mir etwas',
+  'Ich habe besondere Wünsche',
 ];
 
 export default function UnifiedAssistant() {
@@ -46,7 +51,7 @@ export default function UnifiedAssistant() {
     {
       role: 'assistant',
       content:
-        'Merhaba! Hey, ich bin Usta 👋 Schreib mir oder drück das Mikrofon – ich helfe dir bei der Bestellung!',
+        'Hoş geldiniz – herzlich willkommen bei Calwer Kebap. Ich bin Usta. Ich helfe dir gerne bei deiner Bestellung.',
     },
   ]);
   const [input, setInput] = useState('');
@@ -126,6 +131,10 @@ export default function UnifiedAssistant() {
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages]);
+
+  // PA-0 Owner UX Direction #2: "USTA FRAGEN" in Hero öffnet denselben, bereits
+  // bestehenden Assistenten — kein neuer AI-Entry-Point.
+  useEffect(() => onUstaOpen(() => setIsOpen(true)), []);
 
   const conversation = useConversation({
     volume: 1,
@@ -503,7 +512,7 @@ export default function UnifiedAssistant() {
             whileHover={{ scale: 1.08 }}
             whileTap={{ scale: 0.95 }}
             onClick={() => setIsOpen(true)}
-            className="fixed bottom-6 right-4 sm:right-6 z-50 flex flex-col items-center gap-1.5"
+            className={`usta-trigger${getTotalItems() > 0 ? ' usta-trigger--lifted' : ''} fixed right-4 sm:right-6 z-50 flex flex-col items-center gap-1.5`}
             aria-label="Usta öffnen"
           >
             <div
@@ -747,6 +756,20 @@ export default function UnifiedAssistant() {
                         {q}
                       </button>
                     ))}
+                    {/* PA-0 Owner UX Direction #3: Kunde darf nie zur AI-Interaktion
+                        gezwungen werden — dezenter, immer vorhandener Skip. */}
+                    <button
+                      onClick={() => setShowQuickReplies(false)}
+                      className="text-xs px-3 py-1.5 transition-all"
+                      style={{
+                        background: 'transparent',
+                        border: '1px solid rgba(255,255,255,0.12)',
+                        color: 'rgba(255,255,255,0.4)',
+                        borderRadius: 0,
+                      }}
+                    >
+                      Überspringen
+                    </button>
                   </motion.div>
                 )}
 

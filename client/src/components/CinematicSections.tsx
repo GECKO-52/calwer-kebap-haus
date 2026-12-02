@@ -26,7 +26,10 @@ function Marquee() {
 }
 
 /* ─── Cinematic Panel ────────────────────────────────────────────── */
-function CinematicPanel({
+// PA-0 Owner-Feedback #2: exportiert, damit SignatureShowcase.tsx diese bereits
+// stabile, nicht-gepinnte 3-Bild-Logik wiederverwenden kann, statt HorizontalShowcase
+// (GSAP-Pin, nachgewiesener Grid-Unterbrechungs-Bug) neu zu bauen oder zu patchen.
+export function CinematicPanel({
   image,
   title,
   sub,

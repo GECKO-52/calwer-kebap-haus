@@ -466,6 +466,23 @@
   --sal: env(safe-area-inset-left, 0px);
 }
 
+/* PA-0 Cinematic Verification Fixes — Finding #3: der schwebende "Usta öffnen"-
+   Button saß fest bei bottom-6 (24px) ohne Safe-Area-Bezug und kollidierte auf
+   Mobile mit der StickyCartBar, sobald der Warenkorb Artikel enthält (gemessen:
+   ~37px Überlappung bei 390px Breite). Fix ist breiten-unabhängig (kein Media-
+   Query-Hack nur für 390px): Grundposition respektiert --sab, und nur wenn die
+   StickyCartBar tatsächlich sichtbar ist (Mobile + totalItems > 0, exakt die
+   Bedingung aus StickyCartBar.tsx), hebt die zweite Klasse den Button über die
+   gemessene Höhe der Leiste (~64px Inhalt + deren eigener Safe-Area-Puffer). */
+.usta-trigger {
+  bottom: max(1.5rem, calc(var(--sab) + 1rem));
+}
+@media (max-width: 767px) {
+  .usta-trigger.usta-trigger--lifted {
+    bottom: calc(76px + var(--sab));
+  }
+}
+
 /* iOS-specific: prevent rubber banding, tap highlight */
 @supports (-webkit-touch-callout: none) {
   body {
@@ -571,14 +588,17 @@
   background: rgba(0, 0, 0, 0.2);
 }
 
+/* PA-0 Owner UX Direction #6/#7: Scrollbar war sitebreit grün (oklch Hue 165) —
+   derselbe Marken-Widerspruch wie bei den Configurator-Dialogen, nur global statt
+   lokal. Gold statt Grün, konsistent mit dem restlichen Schwarz/Gold-Auftritt. */
 ::-webkit-scrollbar-thumb {
-  background: linear-gradient(180deg, oklch(0.623 0.214 165) 0%, oklch(0.523 0.214 165) 100%);
+  background: linear-gradient(180deg, #C8A951 0%, #9c7f3d 100%);
   border-radius: 6px;
   border: 2px solid rgba(0, 0, 0, 0.2);
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: linear-gradient(180deg, oklch(0.523 0.214 165) 0%, oklch(0.423 0.214 165) 100%);
+  background: linear-gradient(180deg, #d4b865 0%, #9c7f3d 100%);
 }
 
 /* ─────────────────────────────────────────────────────────────────
@@ -633,3 +653,4 @@
   0% { background-position: 200% center; }
   100% { background-position: -200% center; }
 }
+
