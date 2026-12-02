@@ -32,4 +32,11 @@ DROP POLICY IF EXISTS "service_role_all" ON "qr_codes";
 CREATE POLICY "service_role_all" ON "qr_codes"
   FOR ALL USING (true);
 
-ALTER PUBLICATION supabase_realtime ADD TABLE "qr_codes";
+DO $$ BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_publication_tables
+    WHERE pubname = 'supabase_realtime' AND schemaname = 'public' AND tablename = 'qr_codes'
+  ) THEN
+    ALTER PUBLICATION supabase_realtime ADD TABLE "qr_codes";
+  END IF;
+END $$;

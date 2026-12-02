@@ -28,4 +28,11 @@ CREATE POLICY "service_role_all" ON "userGamification"
   FOR ALL USING (true);
 
 -- Realtime: enable for live XP updates
-ALTER PUBLICATION supabase_realtime ADD TABLE "userGamification";
+DO $$ BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_publication_tables
+    WHERE pubname = 'supabase_realtime' AND schemaname = 'public' AND tablename = 'userGamification'
+  ) THEN
+    ALTER PUBLICATION supabase_realtime ADD TABLE "userGamification";
+  END IF;
+END $$;

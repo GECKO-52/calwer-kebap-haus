@@ -55,8 +55,20 @@ DROP POLICY IF EXISTS "service_role_conversations_all" ON "voice_conversations";
 CREATE POLICY "service_role_conversations_all" ON "voice_conversations"
   FOR ALL USING (true);
 
-ALTER PUBLICATION supabase_realtime ADD TABLE "voice_agents";
-ALTER PUBLICATION supabase_realtime ADD TABLE "voice_conversations";
+DO $$ BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_publication_tables
+    WHERE pubname = 'supabase_realtime' AND schemaname = 'public' AND tablename = 'voice_agents'
+  ) THEN
+    ALTER PUBLICATION supabase_realtime ADD TABLE "voice_agents";
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_publication_tables
+    WHERE pubname = 'supabase_realtime' AND schemaname = 'public' AND tablename = 'voice_conversations'
+  ) THEN
+    ALTER PUBLICATION supabase_realtime ADD TABLE "voice_conversations";
+  END IF;
+END $$;
 
 -- Seed: bestehender Usta-Agent als Tenant-1-Default-Agent
 INSERT INTO "voice_agents" (name, purpose, "elevenlabsAgentId", active)
